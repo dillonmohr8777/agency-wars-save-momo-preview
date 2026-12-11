@@ -843,9 +843,9 @@ function command(id) {
 }
 function onPress(v, lane, pad = false) {
   sound.wake()
-  if (v === 'view' && !pad && (mode === 'title' || mode === 'play' || mode === 'pause')) return viewer()
+  if (v === 'crew' && (mode === 'title' || mode === 'play' || mode === 'pause')) return viewer()
   if (mode === 'viewer') {
-    if (v === 'pause' || v === 'dodge' || v === 'view') return command(fromGame ? 'resume' : 'title')
+    if (v === 'pause' || v === 'dodge' || v === 'view' || v === 'crew') return command(fromGame ? 'resume' : 'title')
     if (['one', 'two', 'three'].includes(v)) return command('focus-' + ['one', 'two', 'three'].indexOf(v))
     if (v === 'action')
       return command(model.group ? 'focus-0' : model.index === 2 ? 'lineup' : 'focus-' + (model.index + 1))

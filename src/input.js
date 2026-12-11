@@ -20,7 +20,7 @@ const bindings = {
   KeyR: 'reset',
   KeyC: 'lookR',
   KeyX: 'dodge',
-  KeyV: 'view',
+  KeyV: 'crew',
   KeyM: 'map',
   Escape: 'pause',
   KeyP: 'pause',
