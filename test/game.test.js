@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readMedia } from '../tools/media.js'
 import { story, gigs, modes } from '../src/story.js'
-import { fresh, loadSave, start, tick, tile, settle, buy, isBattle, cards } from '../src/game.js'
+import { fresh, loadSave, start, tick, tile, settle, buy, hurdles, cards } from '../src/game.js'
 import { power, dist, S } from '../src/city.js'
 import { input, replay } from './driver.js'
 
@@ -129,14 +129,26 @@ test('cast and vehicles are local, rigged models include animation clips', async
     'rival-deck-consultant',
     'rival-circle-back',
   ]) {
-    const f = await readFile('assets/characters/' + name + '.glb')
+    const f = await readMedia('assets/characters/' + name + '.glb')
     assert.equal(f.readUInt32LE(8), f.length)
     const gltf = JSON.parse(f.subarray(20, 20 + f.readUInt32LE(12)))
     assert.ok(gltf.skins.length && gltf.animations.some((c) => c.name === 'Walk'))
   }
   for (const name of ['sedan', 'van']) {
-    const f = await readFile('assets/agency/' + name + '.glb')
+    const f = await readMedia('assets/agency/' + name + '.glb')
     assert.equal(f.readUInt32LE(8), f.length)
+  }
+})
+test('illustrations and fonts resolve to media rather than pointers', async () => {
+  for (const path of [
+    'cover.webp',
+    'acts.webp',
+    'fonts/title.woff2',
+    'fonts/label.woff2',
+    'fonts/body.woff2',
+  ]) {
+    const data = await readMedia('assets/' + path)
+    assert.equal(data.subarray(0, 4).toString(), path.endsWith('webp') ? 'RIFF' : 'wOF2')
   }
 })
 test('input replay plays every stage including retries through credits and all 40 gigs', () => {
@@ -148,4 +160,18 @@ test('input replay plays every stage including retries through credits and all 4
   const storySeconds = stages.filter((s) => s[0] < 100).reduce((sum, s) => sum + s[3], 0)
   console.log({ storySeconds, allSeconds: save.time, retries: fails.length })
   assert.ok(storySeconds > 8 * 3600 && storySeconds < 10 * 3600)
+})
+
+test('a hurdle can time out a race but never charges time in the first chapter', () => {
+  const first = start({ ...fresh(), step: 3 })
+  const race = start({ ...fresh(), mission: 3, step: 0 })
+  for (const s of [first, race]) {
+    const { x, z } = hurdles(s)[0]
+    Object.assign(s.p, { x, z })
+    if (s === race) s.clock = 2
+    tick(s, 1 / 60)
+  }
+  assert.match(race.result, /Out of time/)
+  assert.equal(first.clock, 0)
+  assert.ok(!first.result)
 })

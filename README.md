@@ -26,7 +26,7 @@ Touch players use the stick at left and context buttons at right. Tap the minima
 
 ## Build
 
-Use Node 22 or newer and Git LFS for the art. The game uses WebGL 2 and Web Audio. Check out the actual media before running tests.
+Use Node 22 or newer and Git LFS for the art. The game uses WebGL 2 and Web Audio. If a checkout still contains LFS pointers, the tests and build resolve the media using Git LFS and check the object hashes.
 
 ```sh
 git lfs pull

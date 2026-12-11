@@ -205,7 +205,7 @@ export class World {
     this.gl.setPixelRatio(ratio)
     this.gl.setSize(w, h, false)
   }
-  async load(s) {
+  async load(s, current = () => true) {
     const ids = new Set([0, 1, 2, 3, 4, 10])
     if (s.k === 'L') ids.add(11)
     if (s.job.id === 44) {
@@ -220,6 +220,7 @@ export class World {
         a.value = await a
       }),
     )
+    if (!current()) return
     if (this.lab) {
       this.scene.remove(this.lab)
       this.lab.children.forEach((m) => {

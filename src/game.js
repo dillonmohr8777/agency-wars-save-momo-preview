@@ -264,6 +264,7 @@ export function start(save, side = null, roam = false) {
       10
     if (assisted) s.clock *= 1.6
     if (k === 'G' || job.id === 1) s.clock = 0
+    s.timed = s.clock > 0
     if (k === 'T' || k === 'R') s.rival = { ...origin, leg: 0, yaw: p.yaw }
     if (k === 'E') s.heat = Math.min(5, 2 + job.act)
   } else if (isBattle(k)) {
@@ -686,8 +687,11 @@ function sprint(s) {
     if (Math.abs(p[h.axis] - h[h.axis]) < 0.68 && dist(p, h) < 5 && s.last !== h.id) {
       s.last = h.id
       if (p.y < 0.36) {
-        s.clock -= 3
-        instant(s, 'hurt', 'Hurdle −3s')
+        if (s.timed) {
+          s.clock -= 3
+          if (s.clock <= 0) return out(s, 'Out of time. Jump over the striped hurdles to avoid a penalty.')
+          instant(s, 'hurt', 'Hurdle −3s')
+        }
       } else {
         s.points += 6
         instant(s, 'block', 'Clear +6')
@@ -970,7 +974,7 @@ export function tick(s, dt, k = {}) {
   if (k.reset) recover(s)
   if (s.k === 'P') return
   if (s.k === 'J') return song(s, dt, k)
-  if (s.clock > 0) {
+  if (s.timed) {
     s.clock -= dt
     if (s.clock <= 0) return out(s, 'Out of time. Use the straightaways and brake before the bends.')
   }

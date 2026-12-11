@@ -59,7 +59,31 @@ function store(name, value) {
 slot = Number(read(saveSlotPrefix + '.slot')) || 0
 if (![0, 1, 2].includes(slot)) slot = 0
 const saved = (i) => loadSave(read(i ? saveSlotPrefix + '.' + i : saveSlotPrefix))
-let save = saved(slot) || fresh()
+let observed = read(slotKey())
+let save = loadSave(observed) || fresh()
+function adopt() {
+  observed = read(slotKey())
+  save = loadSave(observed) || fresh()
+  menu()
+}
+function checkVersion() {
+  if (read(slotKey()) === observed) return true
+  if (mode !== 'conflict') {
+    ++version
+    panel(
+      'conflict',
+      'Another tab saved',
+      'Progress changed',
+      '<p>This slot has changed since you opened it. Load the latest checkpoint or download this tab’s progress first.</p>' +
+        primary('adopt', 'Use latest save') +
+        row('export', 'Download this tab', 'JSON'),
+    )
+  }
+  return false
+}
+addEventListener('storage', (e) => {
+  if (e.key === slotKey() || e.key === null) checkVersion()
+})
 const options = {
   music: true,
   high: false,
@@ -72,23 +96,24 @@ try {
 } catch {}
 sound.muted = options.muted
 function flush() {
+  if (!checkVersion()) return
   if (side && side.step < 2 && state?.side === side) save.jobs[side.index] = side
-  const prior = saved(slot)
-  if (prior && prior.time > save.time + 0.01) {
-    if (mode === 'play') toast('Newer save in another tab · Pause to keep that progress')
-    return
-  }
   if (
-    save.time > 0 ||
-    save.coins ||
-    save.mission ||
-    save.step ||
-    mode === 'play' ||
-    save.hero ||
-    save.ride ||
-    save.lighter
+    !observed &&
+    !save.time &&
+    !save.coins &&
+    !save.mission &&
+    !save.step &&
+    mode !== 'play' &&
+    !save.hero &&
+    !save.ride &&
+    !save.lighter
   )
-    store(slotKey(), JSON.stringify(save))
+    return
+  const value = JSON.stringify(save)
+  if (value === observed) return
+  store(slotKey(), value)
+  if (read(slotKey()) === value) observed = value
 }
 function toast(v, time = 2150) {
   clearTimeout(noticeTimer)
@@ -296,8 +321,7 @@ function slots() {
     const data = loadSave(await f.text())
     if (!data || saved(slot)) return toast('Pick a valid save and an empty slot')
     store(slotKey(), JSON.stringify(data))
-    save = data
-    menu()
+    adopt()
   }
 }
 function jobs(i = 0) {
@@ -537,7 +561,7 @@ async function launch() {
         world = new World(el('city'))
         world.size(options.small)
       }
-      await world.load(s)
+      await world.load(s, () => id === version)
     }
     if (id !== version) return
     state = s
@@ -565,6 +589,8 @@ function command(id) {
   sound.fx('select')
   const [action, value] = id.split('-'),
     n = Number(value)
+  if (action === 'adopt') return adopt()
+  if (action !== 'export' && !checkVersion()) return
   if (action === 'title') {
     flush()
     menu()
@@ -607,8 +633,7 @@ function command(id) {
   if (action === 'slot') {
     slot = n
     store(saveSlotPrefix + '.slot', String(n))
-    save = saved(n) || fresh()
-    menu()
+    adopt()
   }
   if (action === 'export') {
     const blob = new Blob([JSON.stringify(save)], { type: 'application/json' })
@@ -660,6 +685,7 @@ function onPress(v, lane, pad = false) {
   sound.wake()
   if (mode !== 'play') {
     if (v === 'pause' || (pad && v === 'dodge')) {
+      if (mode === 'conflict') return adopt()
       if (mode === 'pause' || mode === 'map') resume()
       else if (mode === 'settings' || mode === 'garage') backToMenu()
       else if (mode === 'slots' || mode === 'help') settings()
@@ -771,6 +797,11 @@ function loop(now) {
       left -= part
     }
     events(s)
+    if (mode !== 'play') {
+      prev = now
+      requestAnimationFrame(loop)
+      return
+    }
     if (isPuzzle(s.k)) puzzle(s, input)
     else world.draw(s, dt, options)
     hud(s, world, input)
