@@ -1,0 +1,69 @@
+// Small, original sequencer. All audio is generated locally after an input gesture.
+export class Sound {
+  next = 0
+  beat = 0
+  wake() {
+    if (!window.AudioContext) return
+    if (!this.ctx) this.ctx = new AudioContext()
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {})
+  }
+  tone(hz, len = 0.15, gain = 0.04, type = 'triangle', end = hz) {
+    if (!this.ctx || this.muted) return
+    const c = this.ctx,
+      now = c.currentTime,
+      o = c.createOscillator(),
+      v = c.createGain()
+    o.type = type
+    o.frequency.setValueAtTime(hz, now)
+    o.frequency.exponentialRampToValueAtTime(end, now + len)
+    v.gain.setValueAtTime(0.0001, now)
+    v.gain.exponentialRampToValueAtTime(gain, now + 0.008)
+    v.gain.exponentialRampToValueAtTime(0.0001, now + len)
+    o.connect(v).connect(c.destination)
+    o.start()
+    o.stop(now + len + 0.01)
+  }
+  fx(t, i) {
+    if (t === 'chord' || t === 'beat') {
+      this.tone([329, 392, 494, 659][i] * (t === 'beat' ? 1 : 2), 0.25, 0.065)
+      return
+    }
+    const fx = {
+      gate: [580, 0.34, 0.08, 'sine', 1150],
+      save: [860, 0.2, 0.04],
+      dash: [300, 0.14, 0.05, 'triangle', 100],
+      wave: [196, 0.35, 0.065, 'triangle', 294],
+      hit: [125, 0.16, 0.16, 'triangle', 33],
+      swing: [220, 0.12, 0.036, 'sawtooth', 55],
+      hurt: [112, 0.19, 0.077, 'sawtooth', 32],
+      jump: [196, 0.14, 0.04, 'triangle', 392],
+      ko: [155, 0.26, 0.14, 'square', 30],
+      select: [465, 0.09, 0.038, 'sine', 740],
+      block: [980, 0.14, 0.06],
+      crash: [91, 0.25, 0.09, 'sawtooth', 24],
+      super: [99, 0.4, 0.09, 'sawtooth', 444],
+      zap: [960, 0.31, 0.045, 'square', 100],
+      tick: [540, 0.1, 0.03],
+      miss: [122, 0.21, 0.05],
+      won: [440, 0.64, 0.06, 'triangle', 880],
+    }
+    if (fx[t]) this.tone(...fx[t])
+  }
+  update(s, music) {
+    if (!this.ctx || this.muted || s.k === 'J') return
+    const now = this.ctx.currentTime
+    if (now < this.next) return
+    this.next = now + (s.car ? 0.148 : s.night ? 0.214 : 0.178)
+    const i = this.beat++ % 64,
+      base = [110, 82.41, 65.41, 98][Math.floor(i / 16)] * 2 ** (s.zone / 12)
+    if (music) {
+      if (i % 4 === 0 || i % 16 === 11) this.tone(i % 8 === 4 ? 142 : 97, 0.23, 0.062, 'sine', 35)
+      if ([0, 3, 6, 9, 12, 14].includes(i % 16))
+        this.tone(base * (i % 8 === 6 ? 1.5 : 1), 0.42, 0.042, 'triangle')
+      if (i % 4 === 2) this.tone(3185, 0.047, 0.007, 'square', 1300)
+      if ([0, 5, 7, 10, 14].includes(i % 16))
+        this.tone(base * [4, 6, 4.76, 8, 6, 8, 4, 6][i % 8], 0.33, 0.018, 'sine')
+    }
+    if (s.car && s.p.speed > 2) this.tone(48 + Math.abs(s.p.speed) * 2.4, 0.27, 0.024, 'triangle')
+  }
+}

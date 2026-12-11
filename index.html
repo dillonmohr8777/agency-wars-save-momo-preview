@@ -1,3 +1,54 @@
-<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><link rel="icon" href="data:,"/><title>Agency Wars: Save Momo</title>  <script type="module" crossorigin src="/agency-wars-save-momo-preview/assets/index-CvpPkz-s.js"></script>
-  <link rel="stylesheet" crossorigin href="/agency-wars-save-momo-preview/assets/index-DvMZppru.css">
-</head><body style="margin:0;background:#07131e"><div id="root"></div></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="theme-color" content="#101d31" />
+    <title>Agency Wars · Save Momo</title>
+    <link rel="icon" href="./assets/momo.svg" />
+    <link rel="preload" as="image" href="./assets/cover.webp" />
+    <link rel="preload" as="font" href="./assets/fonts/title.woff2" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <main id="game">
+      <canvas id="city" aria-label="Philadelphia game world"></canvas>
+      <canvas id="overlay" aria-hidden="true"></canvas>
+      <div id="hud" hidden>
+        <div id="objective">
+          <div id="place"></div>
+          <strong id="task"></strong>
+          <div id="count"></div>
+        </div>
+        <div id="meter">
+          <div id="name"></div>
+          <i><b id="life"></b></i><i><b id="energy"></b></i>
+          <div id="meterline"></div>
+        </div>
+        <div id="compass"></div>
+        <div id="hint"></div>
+        <div id="plus"></div>
+        <div id="combo"></div>
+        <button id="pause" data-do="pause" aria-label="Pause">
+          <svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zm8 0h4v16h-4z" /></svg>
+        </button>
+        <button id="openmap" data-do="map" aria-label="Open map"></button>
+        <div id="touchpad">
+          <div id="stick"><div></div></div>
+          <div id="touchbuttons"></div>
+        </div>
+      </div>
+      <div id="activity" hidden></div>
+      <section id="screen" class="title">
+        <div class="home">
+          <h1>AGENCY<br />WARS</h1>
+          <p>Loading Philadelphia…</p>
+        </div>
+      </section>
+      <div id="notice" role="status" aria-live="polite"></div>
+      <noscript>Enable JavaScript to play Agency Wars.</noscript>
+    </main>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
