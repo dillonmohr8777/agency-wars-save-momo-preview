@@ -51,9 +51,11 @@ function read(name) {
 function store(name, value) {
   try {
     localStorage.setItem(name, value)
+    return true
   } catch {
     storage = false
     toast('Storage full · Progress is temporary')
+    return false
   }
 }
 slot = Number(read(saveSlotPrefix + '.slot')) || 0
@@ -320,8 +322,12 @@ function slots() {
     if (f.size > 300000) return toast('This file is too large')
     const data = loadSave(await f.text())
     if (!data || saved(slot)) return toast('Pick a valid save and an empty slot')
-    store(slotKey(), JSON.stringify(data))
-    adopt()
+    if (store(slotKey(), JSON.stringify(data))) adopt()
+    else {
+      save = data
+      menu()
+      toast('Backup opened for this session · Storage unavailable', 5000)
+    }
   }
 }
 function jobs(i = 0) {
