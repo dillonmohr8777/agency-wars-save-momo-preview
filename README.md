@@ -45,3 +45,9 @@ The four acts contain 44 authored chapters with 273 stages. Forty optional two-s
 `npm run replay` advances the game simulation in 1/60-second steps, offline and faster than real time. The driver walks, steers, fights, solves boards with the generated solution at one turn per second and hits notes on time. It restarts failed stages from the recorded checkpoint. It counts active game time including retries, excluding menus, loading, pauses and free exploration. This is a balance benchmark. There is no nine-hour timer or idle requirement.
 
 The cast and vehicles come from this game’s earlier share build. The chapter illustrations and title art use its Momo design. See the font licenses in assets/fonts and the Three.js license in vendor.
+
+## Crew view
+
+Use [View crew](https://dillonmohr8777.github.io/agency-wars-save-momo-preview/#crew) at the harbor or press V. Drag to rotate the cast. Pick Mac, Dillon or Sean, use Close up to inspect the face and cycle through the shared animations. Select a founder for the campaign, or return to an ongoing game. The [Dillon portrait](https://dillonmohr8777.github.io/agency-wars-save-momo-preview/#dillon) opens directly.
+
+The original high-detail Mac and Sean models are back in the game. Dillon has an independently reconstructed head, with Sean’s body, suit, 24-joint armature, skin weights and source clips. The head is a modeled interpretation. Source photographs and private Blender work files are excluded from the public game. The harbor, bridge, water and street lighting are original to this edition.

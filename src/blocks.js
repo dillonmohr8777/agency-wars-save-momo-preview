@@ -1,3 +1,4 @@
+import { pavement, canopy, festival } from './atmosphere.js'
 import * as T from '../vendor/three.js'
 import { S, block, random, choose, clamp } from './city.js'
 import { districts } from './story.js'
@@ -184,7 +185,7 @@ export class Blocks {
     this.blocks = new Map()
     this.solid = new T.MeshBasicMaterial({ vertexColors: true })
     this.atlas = new Map()
-    this.street = new T.MeshBasicMaterial({ vertexColors: true })
+    this.street = pavement()
   }
   clean() {
     this.blocks.forEach((b) => {
@@ -205,7 +206,14 @@ export class Blocks {
         old.dispose()
         this.atlas.delete(id)
       }
-      this.atlas.set(style, new T.MeshBasicMaterial({ map: facadeMap(night, zone), vertexColors: true }))
+      this.atlas.set(
+        style,
+        new T.MeshBasicMaterial({
+          map: facadeMap(night, zone),
+          color: night ? 0xb4d4f9 : 0xfff1df,
+          vertexColors: true,
+        }),
+      )
     }
     this.facade = this.atlas.get(style)
     const signature = [I, J, night, small, zone].join('/')
@@ -230,7 +238,8 @@ export class Blocks {
         b.children.forEach((m) => m.geometry.dispose())
         this.blocks.delete(id)
       }
-    this.solid.color.set(night ? 0x8996c1 : 0xfff5ed)
+    this.solid.color.set(night ? 0x6987b3 : 0xfff5ed)
+    this.street.userData.dark.value = night ? 1 : 0
     this.street.color.set(night ? 0xadb9ec : 0xffffff)
     this.blocks.forEach((b) => {
       b.children[1].material = this.facade
@@ -359,21 +368,22 @@ export class Blocks {
       box(x + 1.5, 0.1, z, 0.38, 0.8, 0.38, '#c44236')
       box(x + 1.5, 0.91, z, 0.46, 0.17, 0.46, '#fdb74f')
     }
-    for (let a = 0; a < 3; a++) {
-      const x = a === 2 ? 9.5 : 18 + a * 36,
-        z = a === 2 ? 40 : 9.65
-      box(x, 0.13, z, 1.27, 0.09, 1.27, '#755448')
-      box(x, 0.2, z, 0.29, 3.55, 0.29, '#583b34')
-      for (let l = 0; l < 6; l++)
-        box(
-          x + (r() - 0.5) * 2,
-          2.65 + r() * 1.6,
-          z + (r() - 0.5) * 1.8,
-          1.9 + r(),
-          1.46 + r() * 0.8,
-          1.9 + r(),
-          choose(r, ['#688043', '#718840', '#ac983e', '#5c7035', '#9c973c']),
-        )
+    const keystone = (i + 20) * 137 + (j + 25) * 1277
+    for (const [k, [x, z]] of [
+      [14, 9.4],
+      [50, 9.4],
+      [9.4, 24],
+      [S - 9.4, 18],
+      [9.4, 57],
+      [S - 9.4, 66],
+    ].entries()) {
+      if (zid === 4 && k > 1) continue
+      canopy(solids, x, z, keystone + 445 * k)
+      box(x, 0.13, z, 1.46, 0.095, 1.46, '#574438')
+    }
+    if (zid === 0 || zid === 2) {
+      festival(solids, 17)
+      festival(solids, 45)
     }
     // Elevated rail across Brickside. A continuous run of beams leaves the street playable underneath.
     if (j === 3 && i < 8) {

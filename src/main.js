@@ -190,8 +190,127 @@ function panel(id, tagline, title, content, cls = 'still', big = false, pos = 0)
     pos,
   )
 }
+const model = { index: 0, group: true, rotation: 0, active: false, pose: 'Idle', close: false, hover: 0 }
+let preview,
+  pendingPreview,
+  displayTime = 0,
+  lastDisplay = 0,
+  fromGame = false
+async function preparePreview() {
+  if (preview || pendingPreview) return
+  try {
+    pendingPreview = true
+    const { World } = await import('./world.js')
+    if (!world) {
+      world = new World(el('city'))
+      world.size(options.small)
+    }
+    preview = await world.showcase()
+  } catch (error) {
+    console.warn(error.message)
+    if (mode === 'viewer') toast('Check your connection and WebGL support to view Dillon.', 5000)
+  } finally {
+    pendingPreview = false
+  }
+}
+const moves = ['Idle', 'Walk', 'Greet', 'Fight_Idle', 'Block', 'Punch', 'Present']
+const moveNames = ['Idle', 'Walk', 'Wave', 'Stance', 'Guard', 'Jab', 'Present']
+let drag = null
+function viewer() {
+  if (mode !== 'viewer') {
+    fromGame = mode === 'play' || mode === 'pause'
+    if (fromGame) flush()
+    if (mode === 'conflict') return
+    ++version
+    model.pose = 'Idle'
+    model.close = false
+    model.rotation = 0
+    model.group = true
+    model.index = save.hero
+    el('overlay').getContext('2d').clearRect(0, 0, innerWidth, innerHeight)
+  }
+  model.active = true
+  drag = null
+  const pose = moves.indexOf(model.pose)
+  const full = ['Dillon Mohr', 'Mac Frederick', 'Sean Boyle']
+  const choices = [1, 0, 2]
+    .map((i) =>
+      btn('focus-' + i, founders[i], 'cast-choice ' + (!model.group && model.index === i ? 'on' : '')),
+    )
+    .join('')
+  render(
+    'viewer',
+    '<div class="view-head">' +
+      back(fromGame ? 'resume' : 'title', fromGame ? 'Back to play' : 'Main menu') +
+      '<div class="signature"><b>' +
+      (model.group ? 'THE CREW' : full[model.index]) +
+      '</b><small>BRICKSIDE &nbsp; / &nbsp; MOMENTUM</small></div></div>' +
+      '<div class="spin" role="img" aria-label="Mac, Dillon and Sean in 3D. Drag to rotate."></div>' +
+      '<div class="inspect"><div class="gesture">Drag to rotate</div><div class="tray">' +
+      btn('previous', icon('back'), 'stepper') +
+      btn(
+        'cycle',
+        moveNames[pose] + ' <small>' + fmt(pose + 1) + ' / ' + fmt(moves.length) + '</small>',
+        'pose',
+      ) +
+      btn('nextpose', icon('go'), 'stepper') +
+      btn('zoom', model.close ? 'Full body' : 'Close up', 'portrait-zoom') +
+      '</div>' +
+      '<div class="tray">' +
+      btn('lineup', 'All', 'cast-choice ' + (model.group ? 'on' : '')) +
+      choices +
+      (!model.group && (!fromGame || state.hero !== 3)
+        ? btn(
+            'usehero',
+            save.hero === model.index ? 'Selected' : 'Play as ' + founders[model.index],
+            'portrait-zoom',
+          )
+        : '') +
+      '</div></div>',
+    'portrait',
+  )
+  const surface = screen.querySelector('.spin')
+  surface.onpointerdown = (e) => {
+    surface.setPointerCapture(e.pointerId)
+    drag = { x: e.clientX, r: model.rotation }
+  }
+  surface.onpointermove = (e) => {
+    if (drag) model.rotation = drag.r + (e.clientX - drag.x) * 0.012
+  }
+  surface.onlostpointercapture = () => (drag = null)
+  surface.ondblclick = () => command('zoom')
+  preparePreview()
+}
+function display(now) {
+  if (!preview || document.hidden || now - lastDisplay < (options.small ? 32 : 20)) return
+  const dt = Math.min((now - lastDisplay) * 0.001, 0.11)
+  lastDisplay = now
+  displayTime += dt
+  if (mode === 'viewer') {
+    const dx =
+      (input.keys.KeyD || input.keys.ArrowRight ? 1 : 0) - (input.keys.KeyA || input.keys.ArrowLeft ? 1 : 0)
+    model.rotation += dt * dx * 2
+  }
+  model.active = mode === 'viewer'
+  try {
+    preview.frame(world.gl, options.still ? 0 : displayTime, options.still && !model.active ? 0 : dt, model)
+    screen.classList.add('lit')
+  } catch (e) {
+    preview = null
+    console.error(e)
+  }
+}
+document.addEventListener('pointermove', (e) => {
+  if (mode === 'title') model.hover = (e.clientX / innerWidth - 0.5) * 2
+})
+addEventListener('keydown', (e) => {
+  if (!e.repeat && mode === 'viewer' && e.code === 'KeyZ') command('zoom')
+})
 const isEnd = () => save.mission === story.length
 function menu() {
+  preparePreview()
+  model.active = false
+  drag = null
   ++version
   side = null
   roaming = false
@@ -219,7 +338,9 @@ function menu() {
       ]
         .map(([cmd, i, name]) => btn(cmd, icon(i) + name, 'menurow'))
         .join('') +
-      '</div></div><button class="sound" data-do="mute" aria-label="' +
+      '</div></div>' +
+      btn('viewer', '<i></i> View crew <kbd>V</kbd>', 'peek') +
+      '<button class="sound" data-do="mute" aria-label="' +
       (options.muted ? 'Turn sound on' : 'Mute sound') +
       '">' +
       icon(options.muted ? 'mute' : 'sound') +
@@ -280,6 +401,7 @@ function help() {
     ['Rotate tile / help', 'Enter · H &nbsp; / &nbsp; A · Y'],
     ['On air', 'D F J K &nbsp; / &nbsp; X A Y B'],
     ['Pause / back', 'Esc &nbsp; / &nbsp; Menu / B'],
+    ['View crew', 'V · Drag to rotate'],
     ['Switch founder', '1 · 2 · 3 &nbsp; / &nbsp; Pause'],
   ]
   panel(
@@ -432,6 +554,7 @@ function ending() {
 function pause() {
   if (!state || state.result) return
   flush()
+  if (mode === 'conflict') return
   panel(
     'pause',
     jobID(state.job) + '   /   ' + state.job.name,
@@ -444,6 +567,7 @@ function pause() {
       wide(
         row('map', 'Map', 'M', isPuzzle(state.k)) +
           row('garage', 'Crew & garage', currency(save.coins)) +
+          row('viewer', 'View crew', 'V') +
           row('retry', 'Retry', 'Checkpoint') +
           row('settings', 'Options', 'Controls'),
       ) +
@@ -527,9 +651,11 @@ function results() {
 function onSize() {
   resize()
   world?.size(options.small)
-  if (state && state === world?.s && !isPuzzle(state.k)) world.draw(state, 0, options)
+  if (mode !== 'viewer' && state && state === world?.s && !isPuzzle(state.k)) world.draw(state, 0, options)
 }
 function resume() {
+  model.active = false
+  drag = null
   mode = 'play'
   screen.hidden = true
   el('hud').hidden = false
@@ -600,6 +726,34 @@ function command(id) {
   if (action === 'title') {
     flush()
     menu()
+  }
+  if (action === 'viewer') return viewer()
+  if (action === 'focus') {
+    model.index = n
+    model.group = false
+    model.rotation = 0
+    return viewer()
+  }
+  if (action === 'lineup') {
+    model.group = true
+    model.rotation = 0
+    return viewer()
+  }
+  if (action === 'usehero' && (!fromGame || state.hero !== 3)) {
+    save.hero = model.index
+    if (fromGame && state.hero !== 3) state.hero = model.index
+    flush()
+    if (mode === 'conflict') return
+    return fromGame ? resume() : menu()
+  }
+  if (action === 'zoom') {
+    model.close = !model.close
+    return viewer()
+  }
+  if (['cycle', 'nextpose', 'previous'].includes(action)) {
+    model.pose =
+      moves[(moves.indexOf(model.pose) + (action === 'previous' ? -1 : 1) + moves.length) % moves.length]
+    return viewer()
   }
   if (action === 'story') {
     roaming = false
@@ -689,6 +843,20 @@ function command(id) {
 }
 function onPress(v, lane, pad = false) {
   sound.wake()
+  if (v === 'view' && !pad && (mode === 'title' || mode === 'play' || mode === 'pause')) return viewer()
+  if (mode === 'viewer') {
+    if (v === 'pause' || v === 'dodge' || v === 'view') return command(fromGame ? 'resume' : 'title')
+    if (['one', 'two', 'three'].includes(v)) return command('focus-' + ['one', 'two', 'three'].indexOf(v))
+    if (v === 'action')
+      return command(model.group ? 'focus-0' : model.index === 2 ? 'lineup' : 'focus-' + (model.index + 1))
+    if (v === 'special' && !model.group && (!fromGame || state.hero !== 3)) return command('usehero')
+    if (v === 'hit' || v === 'heavy') return command('zoom')
+    if ((v === 'jump' || v === 'confirm') && !pad && buttons().includes(document.activeElement))
+      return document.activeElement.click()
+    if (v === 'jump' || v === 'confirm' || v === 'down') return command('nextpose')
+    if (v === 'up') return command('previous')
+    return
+  }
   if (mode !== 'play') {
     if (v === 'pause' || (pad && v === 'dodge')) {
       if (mode === 'conflict') return adopt()
@@ -781,6 +949,8 @@ function loop(now) {
     wasPad = input.pad
     if (mode === 'title') menu()
   }
+  if (mode === 'viewer' && input.pad) model.rotation += held.x * 0.034
+  if (mode === 'viewer' || mode === 'title') display(now)
   if (mode === 'play') {
     const s = state
     const dt = Math.min(0.18, Math.max(0, (now - prev) * 0.001))
@@ -835,4 +1005,13 @@ el('city').addEventListener('webglcontextlost', (e) => {
 })
 onSize()
 menu()
+if (location.hash === '#crew' || location.hash === '#dillon') {
+  viewer()
+  if (location.hash === '#dillon') {
+    model.group = false
+    model.index = 0
+    model.close = true
+    viewer()
+  }
+}
 requestAnimationFrame(loop)

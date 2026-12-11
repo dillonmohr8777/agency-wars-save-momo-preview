@@ -1,5 +1,6 @@
 export {
   Scene,
+  Points,
   PerspectiveCamera,
   WebGLRenderer,
   CanvasTexture,

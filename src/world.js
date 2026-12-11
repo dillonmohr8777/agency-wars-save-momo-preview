@@ -1,3 +1,4 @@
+import { Harbor, twilight, motes, bloomTexture } from './harbor.js'
 import * as T from '../vendor/three.js'
 import { Blocks, makeLab } from './blocks.js'
 import { dir, isBattle, hurdles, cards } from './game.js'
@@ -76,8 +77,10 @@ function actor(id) {
       node.visible = !node.name.endsWith('LOD1')
       node.frustumCulled = false
       node.material = node.material.clone()
-      node.material.roughness = 0.79
-      node.material.metalness = 0.05
+      if (id >= 3) {
+        node.material.roughness = 0.79
+        node.material.metalness = 0.05
+      }
     }
   })
   for (const clip of g.animations) actions[clip.name] = mix.clipAction(clip)
@@ -99,7 +102,7 @@ function actor(id) {
     show(p, dt, motion, speed = 1, lift = 0, tint = 0, scale = 1, elapsed = 0) {
       place(root, p, lift)
       const a = actions[motion] || actions.Idle
-      if (a !== prev || (elapsed < priorTime && motion === 'Punch')) {
+      if (a !== prev || (elapsed < priorTime && ['Punch', 'Heavy', 'Hype'].includes(motion))) {
         prev?.fadeOut(0.1)
         a.reset().fadeIn(0.08).play()
         prev = a
@@ -146,31 +149,6 @@ function carModel(id, color) {
   }
   return cars.get(key)
 }
-function sky() {
-  return new T.Mesh(
-    new T.SphereGeometry(350, 32, 20),
-    new T.ShaderMaterial({
-      side: T.BackSide,
-      depthWrite: false,
-      uniforms: { night: { value: 0 } },
-      vertexShader:
-        'varying vec3 v; void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `varying vec3 v; uniform float night;
- void main(){
-   vec3 p=normalize(v);float t=pow(max(0.,p.y),.5);
-   vec3 sun=normalize(vec3(.18,.23,-1.));
-   float d=distance(p,sun);
-   vec3 day=mix(vec3(1.,.79,.53),vec3(.99,.34,.20),smoothstep(.12,.6,t));
-   day=mix(day,vec3(.18,.42,.63),smoothstep(.55,1.,t));
-   vec3 dusk=mix(vec3(.36,.26,.48),vec3(.035,.078,.18),smoothstep(.1,.8,t));
-   vec3 col=mix(day,dusk,night);
-   col+=vec3(.95,.76,.49)*max(0.,.4-d)*1.3;
-   if(d<.085)col=vec3(1.,.96,.78);
-   gl_FragColor=vec4(col,1.);
- }`,
-    }),
-  )
-}
 export class World {
   constructor(canvas) {
     this.gl = new T.WebGLRenderer({
@@ -186,7 +164,35 @@ export class World {
     this.light = new T.HemisphereLight(0xfff6f1, 0xd2c3cd, 1.91)
     this.sun = new T.DirectionalLight(0xffdfb5, 2.4)
     this.sun.position.set(5, 7, 3)
-    this.sky = sky()
+    this.sky = twilight()
+    this.dust = motes(151, 1320, 17)
+    this.scene.add(this.dust)
+    this.poolLight = new T.Mesh(
+      new T.PlaneGeometry(6, 6),
+      new T.MeshBasicMaterial({
+        map: bloomTexture(),
+        color: 0x79deff,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.38,
+        blending: T.AdditiveBlending,
+      }),
+    )
+    this.poolLight.rotation.x = -Math.PI / 2
+    this.scene.add(this.poolLight)
+    this.footShadow = new T.Mesh(
+      new T.PlaneGeometry(1.63, 3.32),
+      new T.MeshBasicMaterial({
+        map: bloomTexture(),
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.91,
+        color: 0x03101c,
+      }),
+    )
+    this.footShadow.rotation.x = -Math.PI / 2
+    this.footShadow.rotation.z = 0.55
+    this.scene.add(this.footShadow)
     this.scene.add(this.light, this.sun, this.sky)
     this.blocks = new Blocks(this.town)
     this.people = []
@@ -204,6 +210,18 @@ export class World {
     const ratio = Math.min(devicePixelRatio, (small ? 1000 : 1650) / Math.max(w, h), 1.75)
     this.gl.setPixelRatio(ratio)
     this.gl.setSize(w, h, false)
+  }
+  async showcase() {
+    if (!this.harbor) {
+      await Promise.all(
+        [0, 1, 2, 3, 4].map(async (id) => {
+          const a = asset(id)
+          a.value = await a
+        }),
+      )
+      if (!this.harbor) this.harbor = new Harbor([actor(0), actor(1), actor(2)], actor(3))
+    }
+    return this.harbor
   }
   async load(s, current = () => true) {
     const ids = new Set([0, 1, 2, 3, 4, 10])
@@ -248,8 +266,8 @@ export class World {
   effects() {
     const s = this.s,
       night = s.night
-    this.sky.material.uniforms.night.value = night ? 1 : 0
-    this.scene.fog = new T.Fog(night ? 0x514d75 : 0xffb182, 14, this.small ? 156 : 215)
+    this.sky.material.uniforms.noon.value = night ? 0 : 1
+    this.scene.fog = new T.FogExp2(night ? 0x255974 : 0x88b6bc, this.small ? 0.0158 : 0.012)
     this.light.intensity = night ? 1.55 : 1.9
     this.sun.intensity = night ? 1.95 : 2.35
     this.sun.color.setHex(night ? 0x99ccff : 0xffdfbc)
@@ -352,9 +370,9 @@ export class World {
     const narrow = innerWidth < 700 || innerWidth / innerHeight < 1
     if (!s.walls) this.blocks.update(p, s.night, this.small, s.roam ? districtOf(p) : s.zone)
     const [a, b] = dir(s.view)
-    let back = s.walls ? 6.8 : s.car ? 8.5 : battle ? 7.2 : 5.45
-    let elevation = s.walls ? 16 : s.car ? 4.75 : battle ? 6.5 : 3.25,
-      look = s.walls ? 0 : s.car ? 4.6 : battle ? 1.65 : 1.65
+    let back = s.walls ? 6.8 : s.car ? 8.5 : battle ? 6.55 : 3.88
+    let elevation = s.walls ? 16 : s.car ? 4.75 : battle ? 5.82 : 2.2,
+      look = s.walls ? 0 : s.car ? 4.6 : battle ? 1.46 : 1.34
     if (narrow) {
       back *= 1.2
       elevation *= 1.14
@@ -374,14 +392,20 @@ export class World {
     const shake = options.still ? 0 : s.impact
     const camera = this.camera
     camera.position.set(p.x - a * back + shake * (Math.random() - 0.5), elevation, p.z - b * back)
-    camera.lookAt(p.x + a * look, s.walls ? 0 : s.car ? 0.72 : battle ? 0.6 : 1.09, p.z + b * look)
-    let fov = (s.car ? 66 : 60) + (narrow ? 8 : 0) + (p.nitro ? 6 : 0)
+    camera.lookAt(p.x + a * look, s.walls ? 0 : s.car ? 0.72 : battle ? 0.6 : 1.18, p.z + b * look)
+    let fov = (s.car ? 66 : battle || s.walls ? 60 : 55) + (narrow ? 8 : 0) + (p.nitro ? 6 : 0)
     if (camera.fov !== fov) {
       camera.fov = fov
       camera.updateProjectionMatrix()
     }
     camera.updateMatrixWorld()
     this.sky.position.copy(camera.position)
+    this.sky.material.uniforms.time.value = s.t
+    this.dust.position.set(p.x, 0, p.z)
+    this.dust.material.uniforms.time.value = s.t
+    this.poolLight.position.set(p.x, 0.167, p.z)
+    this.poolLight.visible = s.night && !s.car
+    this.footShadow.visible = !s.car
     if (s.car) {
       const m = this.vehicle(p, [0xff4729, 0x02a6e6, 0xffb531, 0x06c893][s.save.ride], s.k === 'L' ? 11 : 10)
       if (p.drift) m.rotation.y += angle(p.yaw - s.view) * 0.43
@@ -430,8 +454,14 @@ export class World {
         p.duration - p.attack,
       )
       root.rotation.z = p.dodge > 0 ? Math.sin(p.dodge * 10) * 0.64 : 0
-      this.disc(p, 0.66, 0x060e21, 0.55)
-      this.disc(p, 0.83, blue, 0.95, 0.187, true)
+      const ground = s.walls
+        ? 0.018
+        : Math.abs(p.x - nearby(p.x)) > 7.5 && Math.abs(p.z - nearby(p.z)) > 7.5
+          ? 0.145
+          : -0.017
+      root.position.y = ground + p.y + 0.018
+      this.footShadow.position.set(p.x - 0.13, ground + 0.023, p.z - 0.19)
+      if (battle || s.walls) this.disc(p, 0.65, blue, 0.75, ground + 0.048, true)
       if (p.flash > 0) this.disc(p, (1 - p.flash / 0.45) * 7, blue, 0.82, 0.24, true)
       if (p.block) this.disc(p, 1.35, blue, 0.85, 0.27, true)
       if (p.attack > 0) {

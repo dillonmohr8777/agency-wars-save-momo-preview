@@ -1221,3 +1221,235 @@ p b,
     width: 55vw;
   }
 }
+
+/* The first frame of the harbor replaces the painted loading cover. */
+#screen.title.lit {
+  background:
+    linear-gradient(90deg, #04101cef, #071520a3 24%, transparent 52%),
+    linear-gradient(0deg, #06131de8 0%, transparent 22%);
+}
+#screen.title.lit:before {
+  background: none;
+}
+#screen.title.lit:after {
+  opacity: 0.14;
+}
+#screen.title.lit .wordmark b + b {
+  background-image: linear-gradient(0deg, #ffc566, #ff7841);
+  -webkit-text-stroke-color: #ff8f48;
+}
+#screen.title.lit .wordmark .tape {
+  background: #69f8eb;
+}
+#screen.title.lit .home {
+  margin-left: 1vw;
+}
+#screen.title.lit .topflag {
+  letter-spacing: 0.24em;
+  color: #bbebe9;
+}
+#screen.title.lit .start {
+  background: #ffca68;
+}
+#screen.title.lit .start:hover {
+  background: #fff5c9;
+}
+.peek,
+.tray button,
+.view-head .back {
+  color: #fff6e4;
+  background: #0c2130e8;
+  backdrop-filter: blur(8px);
+  border: 1px solid #88dbef78;
+  border-radius: 5px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 18px;
+  font: 19px/1 Label;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.peek {
+  position: absolute;
+  right: var(--edge);
+  bottom: max(70px, 9vh);
+  z-index: 3;
+}
+.peek i {
+  width: 8px;
+  height: 8px;
+  border-radius: 100%;
+  background: #6ffcec;
+  box-shadow: 0 0 14px #5ff8fa;
+}
+.peek:hover,
+.tray button:hover,
+.view-head .back:hover {
+  background: #1f4d5d;
+}
+#screen.portrait {
+  background: linear-gradient(0deg, #041622fa, transparent 25%, transparent 85%, #041622c7);
+  align-items: flex-start;
+  padding: 0;
+  touch-action: none;
+}
+#screen.portrait:not(.lit):after {
+  content: 'Loading crew…';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font: 24px Label;
+}
+.view-head {
+  display: flex;
+  position: absolute;
+  left: 3%;
+  right: 3%;
+  top: max(20px, 4vh);
+  align-items: start;
+  justify-content: space-between;
+  z-index: 2;
+}
+.view-head .back {
+  margin: 0;
+}
+.signature {
+  display: grid;
+  gap: 7px;
+  text-align: right;
+}
+.signature b {
+  font: clamp(25px, 4.1vh, 42px)/1 Title;
+  text-transform: uppercase;
+  transform: skew(-5deg);
+  text-shadow: 1px 3px 8px #051324;
+}
+.signature small,
+.gesture {
+  font: 14px Label;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: #a6edf2;
+  text-shadow: 0 2px 5px #071121;
+}
+.spin {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+}
+.spin:active {
+  cursor: grabbing;
+}
+.inspect {
+  position: absolute;
+  bottom: max(16px, 3vh, env(safe-area-inset-bottom));
+  display: grid;
+  gap: 7px;
+  text-align: center;
+}
+.tray {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.tray .stepper {
+  padding: 11px 12px;
+}
+.tray .pose {
+  min-width: 130px;
+}
+.tray small {
+  color: #b6d9e5;
+  font-size: 13px;
+}
+.tray .on {
+  color: var(--ink);
+  background: #71e9de;
+}
+.tray .portrait-zoom {
+  color: #071728;
+  background: var(--gold);
+}
+.tray .on:hover,
+.tray .portrait-zoom:hover {
+  background: var(--cream);
+}
+#screen.portrait .inspect button {
+  min-height: 43px;
+}
+@media (max-aspect-ratio: 11/10) {
+  #screen.title.lit {
+    background: linear-gradient(0deg, #051626 6%, #061322ec 27%, transparent 61%);
+  }
+  #screen.title.lit .home {
+    margin-top: 32vh;
+  }
+  .peek {
+    right: 4vw;
+    bottom: 27vh;
+  }
+  .wordmark {
+    font-size: 13vw;
+  }
+}
+@media (max-width: 660px) {
+  .peek {
+    padding: 10px 13px;
+    font-size: 15px;
+    bottom: 36.7vh;
+  }
+  .peek kbd {
+    display: none;
+  }
+  #screen.title.lit .home {
+    margin-top: 0;
+  }
+  .tray button,
+  .view-head .back {
+    font-size: 15px;
+    padding: 10px;
+    gap: 4px;
+  }
+  .signature small {
+    font-size: 11px;
+  }
+  .inspect {
+    bottom: 4vh;
+  }
+  .tray .stepper {
+    padding: 12px;
+  }
+  .tray .pose {
+    min-width: 108px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .peek {
+    bottom: 5vh;
+  }
+  .inspect {
+    bottom: 2vh;
+    display: flex;
+    gap: 10px;
+  }
+  .gesture {
+    display: none;
+  }
+  .view-head .back,
+  .tray button,
+  .tray .stepper {
+    padding: 6px 10px;
+    font-size: 15px;
+  }
+  #screen.portrait .inspect button {
+    min-height: 36px;
+  }
+  .tray .pose {
+    min-width: 96px;
+  }
+}
