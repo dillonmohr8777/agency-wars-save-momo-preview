@@ -1,6 +1,7 @@
 import { Weather } from './weather.js'
 import { Fleet, Showroom, fleet, finishes, traffic, createVehicle } from './motor.js'
 import { lighting, sun, time, rain } from './surfaces.js'
+import { createMomo } from './momo.js'
 import { Philly, streetLife } from './philadelphia.js'
 import { Highlands } from './highlands.js'
 import { solidAt, roadPoint, town, nearestPlace, elevation } from './region.js'
@@ -81,6 +82,7 @@ function dot(parent, g, mat, x, y, z, w, h, d) {
   return o
 }
 function actor(id) {
+  if (id === 3) return createMomo()
   const g = library.get(id).value
   const body = T.clone(g.scene),
     root = new T.Group()
@@ -206,7 +208,7 @@ export class World {
   async showcase() {
     if (!this.harbor) {
       await Promise.all(
-        [0, 1, 2, 3].map(async (id) => {
+        [0, 1, 2].map(async (id) => {
           const a = asset(id)
           a.value = await a
         }),
@@ -240,7 +242,7 @@ export class World {
       this.film = new Film(this.harbor, actor, createVehicle(library.get('van').value, 'van', await lighting()))
   }
   async load(s, current = () => true) {
-    const ids = new Set([0, 1, 2, 3, 4, ...venueArt(s)])
+    const ids = new Set([0, 1, 2, 4, ...venueArt(s)])
     const street = !s.ridge && !s.walls
     if (street) for (const m of fleet) ids.add(m)
 
@@ -508,7 +510,7 @@ export class World {
     if (s.car) {
       this.vehicle(p, [0xff4729, 0x02a6e6, 0xffb531, 0x06c893][s.save.ride], 10, ground + 0.095)
     } else if (flying) {
-      this.human(3, p, dt, 'Happy', 1.4, p.alt + ground + 0.07, 0x063950, 1.36)
+      this.human(3, p, dt, 'Flight', 1.4, p.alt + ground + 0.07, 0x063950, 1.36)
       this.disc({ x: p.x, z: p.z }, 0.98, blue, 0.78, p.alt + ground + 0.12, true)
       if (p.speed > 0)
         for (let i = 1; i <= 6; i++) {

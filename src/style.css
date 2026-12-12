@@ -2179,3 +2179,14 @@ p b,
 .credit-link {
   color: #adf1ef;
 }
+.bot-pass {
+ position:absolute;top:max(20px,env(safe-area-inset-top));right:calc(var(--edge) + 60px);z-index:3;
+ background:#101d31eb;border:1px solid #ffc345;border-radius:7px;font:18px/1 Label;
+ display:inline-flex;gap:8px;align-items:center;color:#fff2d3;text-transform:uppercase;padding:9px 14px;
+}
+.bot-pass:hover,.bot-pass:focus-visible {background:#ffc345;color:#0a172a}
+@media(max-width:600px),(max-height:510px){
+ .bot-pass {padding:6px 9px;right:calc(var(--edge) + 52px);top:max(10px,env(safe-area-inset-top));font-size:14px}
+ .bot-pass img{width:17px}
+ .title .topflag {display:none}
+}

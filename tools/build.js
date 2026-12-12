@@ -4,7 +4,7 @@ import { cp, mkdir, readFile, writeFile, readdir } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 // Build the self-contained game as a static directory. No analytics or runtime CDNs.
 await mkdir('dist/vendor', { recursive: true })
-for (const name of ['index.html', '.nojekyll', 'src', 'assets', 'vendor/THREE-LICENSE.txt']) {
+for (const name of ['index.html', 'momo.html', '.nojekyll', 'src', 'assets', 'vendor/THREE-LICENSE.txt']) {
   await cp(name, 'dist/' + name, { recursive: true })
 }
 for (const name of await readdir('assets', { recursive: true })) {
