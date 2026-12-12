@@ -222,7 +222,7 @@ export function tuningPage(s, q, hint = false) {
         buttons +
         (hint ? sub('Try ' + ['A', 'B', 'C'][relayHint(d, state)] + ' next') : '') +
         two(action('hint', 'Hint'), action('reset', 'Reset')) +
-        tiny('Each turn moves a quarter circle. The green bulbs mark aligned dials.'),
+        tiny('Tap a dial or press 1, 2 or 3 to turn it. Green means aligned.'),
     'over air-talk tuning',
   ]
 }

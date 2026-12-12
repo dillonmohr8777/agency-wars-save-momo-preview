@@ -53,6 +53,8 @@ await build({
   format: 'esm',
   minify: true,
   target: 'es2022',
+  // Preserve shader byte strings as escaped literals in the generated scripts.
+  supported: { 'template-literal': false },
   define: { AW_MODEL_BASE: JSON.stringify('./stream/') },
   outdir: 'dist/runtime',
 })

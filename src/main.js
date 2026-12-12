@@ -245,6 +245,7 @@ function render(id, content, cls = 'still', focus = 0) {
   edge = {}
   input.clear()
   screen.hidden = false
+  screen.style.cursor = ''
   el('notice').textContent = ''
   screen.className = cls
   screen.innerHTML = content
@@ -2262,7 +2263,28 @@ function onPress(v, lane, pad = false) {
   }
   edge[v] = true
 }
+function pickDial(e) {
+  if (
+    mode !== 'air' ||
+    encounter?.kind !== 'relay' ||
+    !screen.classList.contains('tuning') ||
+    e.target !== screen ||
+    state.save.frequency.power[encounter.d]
+  )
+    return -1
+  return world.cast.radios[encounter.d].dialAt(
+    world.camera,
+    e.clientX,
+    e.clientY,
+    el('city').getBoundingClientRect(),
+  )
+}
+screen.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'mouse') screen.style.cursor = pickDial(e) >= 0 ? 'pointer' : ''
+})
 document.addEventListener('click', (e) => {
+  const dial = pickDial(e)
+  if (dial >= 0) return command('air-rotate-' + dial)
   const b = e.target.closest('button')
   if (b?.dataset.do) {
     const index = buttons().indexOf(b)

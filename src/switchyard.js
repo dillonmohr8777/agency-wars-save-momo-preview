@@ -318,5 +318,25 @@ export function makeRelay(index) {
     }
   }
   update(0, startRelay(index))
-  return { root, update }
+  // Project the physical control centres so a tap stays aligned after rotation,
+  // resizing, or a switch to the lighter internal drawing resolution.
+  function dialAt(camera, x, y, viewport) {
+    if (!root.visible || !viewport.width || !viewport.height) return -1
+    const screen = (point) => {
+      const projected = point.project(camera)
+      return [
+        viewport.left + (1 + projected.x) * viewport.width * 0.5,
+        viewport.top + (1 - projected.y) * viewport.height * 0.5,
+      ]
+    }
+    const centres = needles.map((needle) => screen(needle.getWorldPosition(new T.Vector3())))
+    const radius = Math.max(
+      18,
+      0.48 * Math.hypot(centres[1][0] - centres[0][0], centres[1][1] - centres[0][1]),
+    )
+    const distances = centres.map(([u, v]) => Math.hypot(x - u, y - v))
+    const best = Math.min(...distances)
+    return best <= radius ? distances.indexOf(best) : -1
+  }
+  return { root, update, dialAt }
 }

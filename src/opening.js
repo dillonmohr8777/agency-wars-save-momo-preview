@@ -144,29 +144,53 @@ export class Opening {
     this.waveUntil = 0
   }
   pause() {
+    this.linger = 0
     this.movie?.pause()
     this.showingMovie = false
   }
-  backdrop(model) {
+  backdrop(model, dt) {
     if (model.night && !this.night) {
       this.night = new T.TextureLoader().load('./assets/cinema/midnight.webp', (map) => {
         map.colorSpace = T.SRGBColorSpace
       })
     }
-    if (model.night && model.motion && !this.failedMovie) {
+    // The first paint and controls never wait on the heavier river loop.
+    // Only decode it after the player stays on a full-graphics title.
+    const clip = model.night ? './assets/cinema/midnight.mp4' : './assets/cinema/river.mp4'
+    this.linger = (this.linger || 0) + dt
+    if (this.movie && clip !== this.source) {
+      this.pause()
+      this.motionMap.dispose()
+      this.movie.removeAttribute('src')
+      this.movie.load()
+      this.movie = this.motionMap = null
+    }
+    if (model.motion && this.failedMovie !== clip && (this.movie || this.linger > 2.5)) {
       if (!this.movie) {
         const video = document.createElement('video')
+        if (!video.canPlayType('video/mp4')) {
+          this.failedMovie = clip
+          return model.night && this.night?.image ? this.night : this.plate
+        }
         video.defaultMuted = video.muted = video.loop = video.playsInline = true
         video.disablePictureInPicture = true
-        video.src = './assets/cinema/midnight.mp4'
+        video.addEventListener(
+          'error',
+          () => {
+            if (video === this.movie) this.failedMovie = clip
+          },
+          { once: true },
+        )
+        video.src = this.source = clip
         this.movie = video
         this.motionMap = new T.VideoTexture(video)
         this.motionMap.colorSpace = T.SRGBColorSpace
       }
       if (!this.showingMovie) {
+        const video = this.movie
         this.showingMovie = true
-        this.movie.play().catch(() => {
-          if (this.showingMovie) this.failedMovie = true
+        video.play().catch(() => {
+          if (this.showingMovie && video === this.movie) this.failedMovie = clip
         })
       }
     } else if (this.showingMovie) this.pause()
@@ -193,7 +217,7 @@ export class Opening {
       innerWidth,
       innerHeight,
     )
-    const plate = this.backdrop(model)
+    const plate = this.backdrop(model, dt)
     if (plate.image) {
       this.scene.background = plate
       const ratio =

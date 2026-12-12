@@ -8,7 +8,7 @@ Choose **Open World** to take back the airwaves, **Fight Night** for the champio
 
 [Start in Brickside](https://dillonmohr8777.github.io/agency-wars-save-momo-preview/#world). Walk up the right sidewalk to Iris outside Common Thread Print. Press E, tap the action prompt, or use LB. The street relay stands a few doors north. Turn all three pointers up. Each dial also drives its neighboring gears. A green light means that pointer is aligned.
 
-Five chapters connect Brickside, Old Kettle, Southside, the Quarterly and the Dockyard. The businesses, radio stations and people you back change what’s for sale, where the night shift stays open and who can take control of the final broadcast. After any ending, you can return to the street.
+Five chapters connect Brickside, Old Kettle, Southside, the Quarterly and the Dockyard. The businesses, radio stations and people you back change what’s for sale, where the night shift stays open and who can take control of the final broadcast. After any ending, you can return to the street. Completing either story or winning the championship unlocks the night skyline on the title screen. Choose Sunset or After dark in Options.
 
 - **Find a route.** Press M or tap the map. The city log tracks recordings, shops, skill points and reputation. Travel & tunnels links discovered stops and the next chapter. Use Pause to return from Philadelphia, Skyline Trail or an expedition.
 - **Pick up work.** At a shop, open Market & workshop to make a delivery, trade materials, craft equipment or buy a business. Collect from your till. Power, shortages, rival deliveries, local influence and block ownership affect trade during active play.
