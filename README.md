@@ -75,3 +75,7 @@ Mac and [Sean](https://dillonmohr8777.github.io/agency-wars-save-momo-preview/#s
 ## Replays
 
 Chapters lets you revisit completed missions and watch the unlocked scenes again. Replays keep improved stage medals while protecting cash, difficulty, story progress and the main checkpoint. Auto continue can be paused at each stage or turned off in Options. The original save format accepts older slots.
+
+## Momo flight deck
+
+Choose Meet Momo on the title screen or open momo.html. Rotate the character by dragging or use the arrow keys. Test expressions, pulse and flight, then launch the city from Fly with Momo. This uses the same articulated character as the actual story, city, rooftop, convoy and escape scenes. The painted cover and offline saves stay intact. The legacy model remains available to older tools. The current game constructs Momo from shared geometry at runtime.
