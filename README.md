@@ -24,6 +24,12 @@ Start Story opens on Skyline Trail. Free Ride opens the fictional city and Side 
 
 Touch players use the stick at left and context buttons at right. Tap the minimap for a full map. In Options, Lighter Load reduces damage and widens time windows on the next start. Three failed attempts also enable assistance for the current stage.
 
+## Drive and garage
+
+[Drive on Market Street](https://dillonmohr8777.github.io/agency-wars-save-momo-preview/#drive) starts in the driver’s seat. Hold Gas on touch screens or W on a keyboard. Drag outside the controls to look around. Use Pause and Sky & Weather to cycle through daylight, sunset and night rain on the regional map. Rain uses a second camera for the reflections on wet roads.
+
+[Open Rafi’s Garage](https://dillonmohr8777.github.io/agency-wars-save-momo-preview/#garage) to view the seven vehicles, rotate them, choose a finish and drive. Use the arrows to change models. Paint is available on the six passenger models. The parcel van keeps its delivery finish. The model and paint are stored per save slot, and delivery stages supply their own van. Street signs use the map data. Traffic signals are scenery and do not control the route timer.
+
 ## Explore Philly
 
 [Explore Philly](https://dillonmohr8777.github.io/agency-wars-save-momo-preview/#philly) opens above Market Street. Tap the map to search 614 destinations, filter by county, enter coordinates or select a street. Travel puts you on a nearby road. Set Pin leaves you in place and points to the chosen stop. On foot, use Car near a road or Fly to ride with Momo. Starting a new route or fast travel ends the current challenge. The journal keeps discoveries, cash, completed circuits and county golds.
@@ -64,13 +70,13 @@ The four acts contain 44 authored chapters with 273 stages. Forty optional two-s
 
 The local tests also verify all 170 compressed map files, 614 road arrivals, 615 driving routes and a three-stop flight. The automated route driver uses steering, gas, brake and normal game collision rules.
 
-The cast and vehicles come from this game’s earlier share build. The chapter illustrations and title art use its Momo design. See the font licenses in assets/fonts and the Three.js license in vendor.
+The cast uses the original game rig. See [vehicle and environment credits](assets/VEHICLES.txt) for the licensed models, materials and lighting. The chapter illustrations and title art use its Momo design. See the font licenses in assets/fonts and the Three.js license in vendor.
 
 ## Crew view
 
 Use [View crew](https://dillonmohr8777.github.io/agency-wars-save-momo-preview/#crew) at the harbor or press V. Drag to rotate the cast. Pick Mac, Dillon or Sean, use Close up to inspect the face and cycle through the shared animations. Select a founder for the campaign, or return to an ongoing game. The [Dillon portrait](https://dillonmohr8777.github.io/agency-wars-save-momo-preview/#dillon) opens directly.
 
-Mac and [Sean](https://dillonmohr8777.github.io/agency-wars-save-momo-preview/#sean) use reconstructed collar joins with skin weights and shading through the jaw and neck. All three founders have reweighted hands and sleeves. Dillon has an independently reconstructed head, with Sean’s body, suit, 24-joint armature, skin weights and source clips. The head is a modeled interpretation. Source photographs and private Blender work files are excluded from the public game. The harbor, bridge, water and street lighting are original to this edition.
+Mac and [Sean](https://dillonmohr8777.github.io/agency-wars-save-momo-preview/#sean) use reconstructed collar joins with skin weights and shading through the jaw and neck. All three founders have reweighted hands and sleeves. Dillon has a new head mesh built from the supplied front, profile, three-quarter and back references, plus a new neck, ears, eye highlights and a chestnut curl groom. The character shares Sean’s suit, body, 24-joint armature and source clips. The head is a modeled interpretation. Source photographs and private Blender work files are excluded from the public game. The harbor, bridge, water shaders and road lighting are specific to this edition.
 
 ## Replays
 

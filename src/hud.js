@@ -1,3 +1,4 @@
+import { revs, models } from './fleet.js'
 import { drawSurvey, countyLabel } from './atlas-ui.js'
 import { ventTrail, ridePath, routeHint } from './navigation.js'
 import { clamp, dist, bearing, angle, power, S, EDGE, districtOf } from './city.js'
@@ -352,6 +353,14 @@ export function hud(s, world, input) {
                     ? modes[k][0]
                     : 'Rep ' + s.save.rep,
   )
+  el('hud').classList.toggle('motor', !!s.car)
+  if (s.car) {
+    const { gear, rpm } = revs(p.speed)
+    text('gear', gear + '')
+    text('speed', Math.round(Math.abs(p.speed) * 2.237) + '')
+    text('tach-name', models[s.k === 'L' ? 6 : s.save.model])
+    el('rpm').style.transform = 'scaleX(' + Math.min(1, rpm / 7400) + ')'
+  }
   text('combo', p.combo > 2 ? p.combo + '×' : '')
   if (puzzle) {
     text('compass', '')

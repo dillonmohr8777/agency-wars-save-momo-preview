@@ -8,7 +8,7 @@ for (const name of ['index.html', '.nojekyll', 'src', 'assets', 'vendor/THREE-LI
   await cp(name, 'dist/' + name, { recursive: true })
 }
 for (const name of await readdir('assets', { recursive: true })) {
-  if (/\.(webp|glb|woff2)$/.test(name)) {
+  if (/\.(webp|glb|hdr|woff2)$/.test(name)) {
     const bytes = await readMedia('assets/' + name)
     if (bytes.length < 1024) throw new Error('Incomplete media ' + name)
     await writeFile('dist/assets/' + name, bytes)

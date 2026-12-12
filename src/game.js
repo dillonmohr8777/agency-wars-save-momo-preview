@@ -52,6 +52,7 @@ export const fresh = () => ({
   records: [],
   lighter: false,
   ride: 0,
+  model: 0,
 })
 export const saveSlotPrefix = 'aw.afterhours.1'
 export const clone = (v) => JSON.parse(JSON.stringify(v))
@@ -95,6 +96,8 @@ export function loadSave(raw) {
         (m.clock === undefined || Number.isFinite(m.clock)) &&
         (!m.board || Array.isArray(m.board)))
     if (!validMark(a.mark)) return null
+    a.model ??= 0
+    if (!Number.isInteger(a.model) || a.model < 0 || a.model > 6) return null
     a.countyWins ??= []
     if (
       !Array.isArray(a.countyWins) ||
@@ -287,6 +290,10 @@ export function start(save, side = null, roam = false) {
   s.night =
     isMaze(k) || 'DTE'.includes(k) || (!!side && k === 'R') || [9, 12, 26, 40, 41, 42, 43].includes(job.id)
   s.car = isRoad(k)
+  if (roam === 'drive') {
+    s.startDriving = true
+    return survey(s)
+  }
   if (roam === 'metro') return survey(s)
   s.ridge = roam === 'trail' || (!roam && k === 'C' && job.id === 1)
   if (s.ridge) {
@@ -603,6 +610,8 @@ function drive(s, dt, k) {
         s.turnLock = s.t + 1.16
     } else if (Math.abs(aim) > 0.22 && steer * aim >= 0) steer = clamp(aim * 2.7, -1, 1)
   }
+  p.steering = steer
+  p.braking = !!k.guard || throttle < -0.15
   const nitro = k.special && p.boost > 1 && throttle > 0
   const drift = k.guard && Math.abs(p.speed) > 8
   const accel = 14 + stats[1] * 2

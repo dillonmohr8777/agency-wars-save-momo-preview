@@ -49,3 +49,13 @@ export {
 export { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 export { clone } from 'three/addons/utils/SkeletonUtils.js'
 export { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+export {
+  TorusGeometry,
+  TubeGeometry,
+  CatmullRomCurve3,
+  EquirectangularReflectionMapping,
+  MeshPhysicalMaterial,
+  LinearFilter,
+} from 'three'
+export { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
+export { LineSegments, WebGLRenderTarget, SpotLight, PointLight } from 'three'

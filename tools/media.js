@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 // The checkout owns the hashes. Hosts without Git LFS can obtain the same public
 // art from the immutable art revision, never an unpinned branch or execution URL.
 const library =
-  'https://media.githubusercontent.com/media/dillonmohr8777/agency-wars-save-momo-preview/4aaf51bd6904a941bcd24e235150a0735388c224/'
+  'https://media.githubusercontent.com/media/dillonmohr8777/agency-wars-save-momo-preview/3a6257fd902cf251dc2d34c497bd87c98c67c64b/'
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex')
 export async function readMedia(name) {
   const raw = await readFile(name)
@@ -16,7 +16,7 @@ export async function readMedia(name) {
   if (
     !oid ||
     !(size > 0 && size <= (path === 'data/metro.bin' ? 70 : 16) * 1024 * 1024) ||
-    (path !== 'data/metro.bin' && !/^assets\/(?:[\w-]+\/)*[\w-]+\.(glb|webp|woff2)$/.test(path))
+    (path !== 'data/metro.bin' && !/^assets\/(?:[\w-]+\/)*[\w-]+\.(glb|webp|hdr|woff2)$/.test(path))
   )
     throw new Error('Invalid media pointer for ' + name)
   const local = spawnSync('git', ['lfs', 'smudge', path], {

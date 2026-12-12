@@ -1,3 +1,4 @@
+import { streetSurface } from './surfaces.js'
 import * as T from '../vendor/three.js'
 import { random } from './city.js'
 
@@ -48,10 +49,11 @@ export function pavement() {
     vec3 afterDark=outgoingLight*vec3(.34,.58,.86)+vec3(.008,.022,.043);
     afterDark+=vec3(1.,.423,.085)*((.08+shine*.21)*windowLight*falloff+lamps*(.15+shine*.12));
     afterDark+=vec3(.045,.21,.27)*(shine*.37+.08)*falloff;
-    outgoingLight=mix(sunlit,afterDark,dark)*gritLight;
+    outgoingLight=mineral(worldPt,mix(sunlit,afterDark,dark)*gritLight,diffuseColor.rgb);
     #include <opaque_fragment>
   `,
       )
+    streetSurface(shader)
   }
   return material
 }

@@ -1,3 +1,4 @@
+import { skyTextures, skyLight } from './surfaces.js'
 import * as T from '../vendor/three.js'
 import { random, clamp } from './city.js'
 
@@ -24,6 +25,7 @@ export function twilight() {
     uniforms: { time: { value: 0 }, noon: { value: 0 }, painted: { value: skyMap }, urban: { value: 0 } },
     vertexShader: `varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:
+      skyLight +
       oceanNoise +
       `
  varying vec3 ray;uniform float time,noon,urban;uniform sampler2D painted;
@@ -54,9 +56,19 @@ export function twilight() {
    lit+=vec3(1.,.68,.23)*light*.11*noon;
    vec3 result=mix(sky,lit,step(.02,dot(vista,vec3(1.))));
    result=mix(result,vec3(.671,.8,.863),urban*(1.-smoothstep(-.035,.12,rd.y)));
+   vec2 uvSky=vec2(.733+atan(rd.x,-rd.z)/6.283185+weatherTime*.00012,.5+asin(clamp(rd.y,-1.,1.))/3.1415926);
+   vec3 daylight=texture2D(daySky,uvSky).rgb;
+   vec3 sunset=texture2D(warmSky,uvSky).rgb;
+   vec3 cloud=mix(sunset,daylight,smoothstep(.53,.98,sun)*.91);
+   cloud+=vec3(.31,.11,.018)*(1.-smoothstep(.51,.88,sun))*smoothstep(.13,.44,sun)*exp(-abs(rd.y)*4.);
+   cloud=mix(vec3(.66,.78,.85),cloud,smoothstep(-.045,.16,rd.y));
+   float dusk=1.-noon;
+   result=mix(result,mix(cloud,cloud*vec3(.15,.27,.51)+vec3(.012,.025,.057),dusk),urban*(.8-.26*dusk));
+   result=mix(result,sunset,.18*noon*(1.-urban)*smoothstep(0.,.17,rd.y));
    gl_FragColor=vec4(result,1.);
  }`,
   })
+  skyTextures(m.uniforms)
   return new T.Mesh(new T.SphereGeometry(355, 32, 24), m)
 }
 export function motes(seed, count, radius) {
@@ -291,6 +303,7 @@ export class Harbor {
     this.scene.fog = new T.FogExp2(0x468ca3, 0.023)
     this.camera = new T.PerspectiveCamera(31, 1, 0.025, 500)
     this.sky = twilight()
+    this.sky.material.uniforms.urban.value = 0.44
     this.water = water()
     this.dust = motes(3734, 700, 4.8)
     const a = new T.HemisphereLight(0xf3fbff, 0xbfcada, 1.46),

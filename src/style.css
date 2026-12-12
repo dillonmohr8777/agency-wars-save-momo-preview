@@ -1824,3 +1824,358 @@ p b,
     font-size: 12px;
   }
 }
+
+.drive-row {
+  display: grid;
+  grid-template-columns: 1.12fr 1fr;
+  gap: 5px;
+  margin: 0.45vh 0;
+}
+.drive-row button {
+  min-height: max(40px, 5.2vh);
+  font: clamp(18px, 2.9vh, 26px)/1 Label;
+  letter-spacing: 0.06em;
+  justify-content: center;
+  padding: 0 0.33em;
+  color: #ffdd9d;
+  background: #101e30ee;
+  border: 1px solid #f8c68088;
+}
+.drive-row button:first-child {
+  color: #0a1b28;
+  background: #99fce1;
+}
+.drive-row button:hover,
+.drive-row button:focus {
+  background: #fff8d6;
+  color: #0a1b28;
+}
+#screen.motorroom {
+  background: linear-gradient(#06111cc2, transparent 35%, transparent 60%, #06121be3);
+  align-items: stretch;
+  padding: 0;
+}
+.motorroom .display-info {
+  position: absolute;
+  z-index: 2;
+  top: max(22px, env(safe-area-inset-top));
+  left: 4vw;
+  right: 4vw;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.motorroom .series {
+  font: 18px Label;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: #c9e1e8;
+}
+.motorroom .series i {
+  display: inline-block;
+  width: 3px;
+  height: 12px;
+  background: #ffc574;
+  transform: skew(-17deg);
+  margin: 0 6px;
+}
+.motorroom .display-model {
+  position: absolute;
+  top: 9.5vh;
+  left: 0;
+  right: 0;
+  text-align: center;
+  text-shadow: 0 3px 20px #031426b3;
+  pointer-events: none;
+  z-index: 1;
+}
+.display-model small {
+  display: block;
+  font: clamp(15px, 2vh, 22px) Label;
+  color: #ffc16f;
+  text-transform: uppercase;
+  letter-spacing: 0.24em;
+}
+.display-model strong {
+  display: block;
+  font: clamp(43px, 8vh, 94px)/1.12 Title;
+  text-transform: uppercase;
+  letter-spacing: 0.015em;
+  color: #f1f8f5;
+}
+.motorroom .turntable {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  cursor: grab;
+}
+.motorroom .turntable:active {
+  cursor: grabbing;
+}
+.motorroom .display-tray {
+  position: absolute;
+  z-index: 3;
+  bottom: max(3vh, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 10px;
+}
+.motorroom .switcher,
+.swatches {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.switcher {
+  gap: 15px;
+}
+.swatches {
+  gap: 5px;
+  background: #081521bb;
+  border-radius: 45px;
+  padding: 6px 10px;
+  backdrop-filter: blur(9px);
+}
+.motorroom .cycle-model {
+  background: #081521d9;
+  color: #f3f9f5;
+  border: 1px solid #90bac789;
+  border-radius: 50%;
+  width: 49px;
+  height: 49px;
+  display: grid;
+  place-items: center;
+}
+.motorroom .choice {
+  width: 40px;
+  height: 40px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  padding: 3px;
+}
+.choice span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  box-shadow:
+    inset 2px 5px 11px #ffffff70,
+    inset -3px -4px 9px #14222e83;
+}
+.choice.active {
+  border-color: white;
+}
+.motorroom .cycle-model:hover {
+  background: #ffcf8f;
+  color: #071523;
+}
+#paint-label {
+  font: 15px Label;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: #deebf4;
+  text-shadow: 0 2px 6px #051423;
+}
+.motorroom .start {
+  width: min(320px, 78vw);
+  font-size: 23px;
+  min-height: 48px;
+}
+@media (max-width: 680px) and (orientation: portrait) {
+  .motorroom .series {
+    font-size: 13px;
+    letter-spacing: 0.07em;
+  }
+  .motorroom .display-model {
+    top: 15vh;
+  }
+  .display-model strong {
+    font-size: min(13vw, 7vh);
+  }
+  .motorroom .display-tray {
+    bottom: 6vh;
+  }
+  .motorroom .cycle-model {
+    width: 42px;
+    height: 42px;
+  }
+  .switcher {
+    gap: 9px;
+  }
+  .swatches {
+    padding: 5px;
+    gap: 1px;
+  }
+  .peek {
+    bottom: 47.9vh;
+  }
+  .home .main-menu .menurow {
+    min-height: max(32px, 4.25vh);
+    font-size: clamp(16px, 4.6vw, 20px);
+  }
+  .drive-row button {
+    padding: 7px;
+    min-height: 38px;
+  }
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  .motorroom .display-info {
+    top: 10px;
+  }
+  .motorroom .series {
+    font-size: 12px;
+  }
+  .motorroom .display-model {
+    top: 7px;
+  }
+  .display-model strong {
+    font-size: 8.6vh;
+  }
+  .display-model small {
+    font-size: 12px;
+  }
+  .motorroom .display-tray {
+    flex-direction: row;
+    bottom: 7px;
+    gap: 5vw;
+  }
+  .motorroom .cycle-model,
+  .motorroom .choice {
+    width: 35px;
+    height: 35px;
+  }
+  .motorroom .start {
+    width: 27vw;
+    min-height: 0;
+    font-size: 18px;
+  }
+  #paint-label {
+    display: none;
+  }
+  .drive-row button {
+    min-height: 8vh;
+  }
+  .home .main-menu .menurow {
+    font-size: min(4.3vh, 2.35vw);
+  }
+  .motorroom .switcher,
+  .swatches {
+    gap: 5px;
+  }
+  .motorroom .swatches {
+    padding: 3px 7px;
+  }
+}
+
+#dashboard {
+  display: none;
+}
+#hud.motor #dashboard {
+  position: absolute;
+  bottom: max(34px, 5.1vh);
+  right: 3vw;
+  display: grid;
+  gap: 4px;
+  color: #f7f6ee;
+  text-align: right;
+  background: linear-gradient(110deg, #03111a00, #06121fde 57%);
+  padding: 14px 18px 15px 45px;
+  filter: drop-shadow(0 2px 2px #04102191);
+}
+#dashboard small {
+  font: 17px Label;
+  letter-spacing: 0.17em;
+  color: #b6fff0;
+  text-transform: uppercase;
+}
+#dashboard div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  justify-content: flex-end;
+}
+#dashboard strong {
+  font: italic 70px/0.88 Label;
+  font-variant-numeric: tabular-nums;
+}
+#dashboard span {
+  font: 19px Label;
+  color: #b2cad7;
+  text-transform: uppercase;
+  align-self: end;
+}
+#dashboard #gear {
+  display: grid;
+  place-items: center;
+  background: #ffd47f;
+  color: #07172b;
+  width: 27px;
+  height: 30px;
+  font: 24px Label;
+  transform: skew(-8deg);
+}
+#dashboard i {
+  height: 6px;
+  display: block;
+  background: #bfcddd42;
+  mask: repeating-linear-gradient(-75deg, black 0 6px, transparent 6px 8px);
+}
+#dashboard #rpm {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  background: linear-gradient(90deg, #8ffce5 0%, #c0fcff 60%, #ffb544 87%, #fa4527);
+}
+#hud.touch.motor #dashboard {
+  bottom: auto;
+  top: max(18vh, 108px);
+  right: 3.8vw;
+  padding: 9px 12px 10px 22px;
+}
+#hud.touch #dashboard strong {
+  font-size: 40px;
+}
+#hud.touch #dashboard small {
+  font-size: 12px;
+}
+#hud.touch #dashboard span {
+  font-size: 13px;
+}
+#hud.touch #dashboard #gear {
+  font-size: 18px;
+  width: 21px;
+  height: 22px;
+}
+@media (max-height: 570px) and (orientation: landscape) {
+  #hud.motor #dashboard {
+    display: none;
+  }
+}
+@media (max-width: 950px) and (min-height: 571px) {
+  #hud.motor:not(.touch) #dashboard {
+    bottom: 16vh;
+  }
+}
+@media (max-height: 730px) and (orientation: portrait) {
+  #screen.title .wordmark {
+    font-size: 11.45vw;
+    margin-bottom: 2.3vh;
+  }
+  .peek {
+    bottom: 48vh;
+  }
+  .drive-row {
+    margin: 0;
+  }
+  .home .main-menu .menurow {
+    min-height: 30px;
+  }
+  .home {
+    margin-bottom: 4vh;
+  }
+}
+
+.credit-link {
+  color: #adf1ef;
+}

@@ -1,4 +1,5 @@
-import { pavement, canopy, festival } from './atmosphere.js'
+import { trees } from './surfaces.js'
+import { pavement, festival } from './atmosphere.js'
 import * as T from '../vendor/three.js'
 import { S, block, random, choose, clamp } from './city.js'
 import { districts } from './story.js'
@@ -11,7 +12,7 @@ let paint
 const cell = 512
 export async function loadBrick() {
   if (!paint)
-    paint = new T.TextureLoader().loadAsync('./assets/rowhomes.webp').catch((e) => {
+    paint = new T.TextureLoader().loadAsync('./assets/frontages.webp').catch((e) => {
       paint = null
       throw e
     })
@@ -130,14 +131,15 @@ function facadeMap(night, zone, art) {
     for (let i = 0; i < 2400; i++) box(r() * 512, r() * 512, r() * 2, 2, r() > 0.5 ? '#ffffff22' : '#0002')
     if (art && a !== 6 && a !== 7) {
       const dx = art.width / 4,
-        dy = art.height / 2
-      c.drawImage(art, dx * (a % 4) + 1, (a >= 8 ? dy : 0) + 1, dx - 2, dy - 2, 0, 0, cell, cell)
+        dy = art.height * 0.57,
+        tileHeight = a >= 8 ? art.height - dy : dy
+      c.drawImage(art, dx * (a % 4) + 1, (a >= 8 ? dy : 0) + 1, dx - 2, tileHeight - 2, 0, 0, cell, cell)
       if (night) {
         c.fillStyle = 'rgba(15,29,67,.36)'
         c.fillRect(0, 0, cell, cell)
         c.globalCompositeOperation = 'lighter'
         c.globalAlpha = 0.28
-        c.drawImage(art, dx * (a % 4) + 1, (a >= 8 ? dy : 0) + 1, dx - 2, dy - 2, 0, 0, cell, cell)
+        c.drawImage(art, dx * (a % 4) + 1, (a >= 8 ? dy : 0) + 1, dx - 2, tileHeight - 2, 0, 0, cell, cell)
       }
     }
     c.restore()
@@ -197,7 +199,11 @@ class Batch {
     g.setAttribute('color', new T.Float32BufferAttribute(this.colors, 3))
     if (this.uv.length) g.setAttribute('uv', new T.Float32BufferAttribute(this.uv, 2))
     g.setIndex(this.index)
-    return new T.Mesh(g, mat)
+    g.computeVertexNormals()
+    const m = new T.Mesh(g, mat)
+    m.castShadow = true
+    m.receiveShadow = true
+    return m
   }
 }
 export class Blocks {
@@ -402,7 +408,7 @@ export class Blocks {
       box(x + 1.5, 0.1, z, 0.38, 0.8, 0.38, '#c44236')
       box(x + 1.5, 0.91, z, 0.46, 0.17, 0.46, '#fdb74f')
     }
-    const keystone = (i + 20) * 137 + (j + 25) * 1277
+    const planted = []
     for (const [k, [x, z]] of [
       [14, 9.4],
       [50, 9.4],
@@ -412,7 +418,7 @@ export class Blocks {
       [S - 9.4, 66],
     ].entries()) {
       if (zid === 4 && k > 1) continue
-      canopy(solids, x, z, keystone + 445 * k)
+      planted.push([x, 0.07, z, 6.2 + r() * 3.5, k * 0.64, r() > 0.38 ? '#bfe593' : '#ffc48a'])
       box(x, 0.13, z, 1.46, 0.095, 1.46, '#574438')
     }
     if (zid === 0 || zid === 2) {
@@ -449,7 +455,23 @@ export class Blocks {
       ])
         box(24, maxH + 6 + h, 24, w, h === 0.35 ? 3.65 : 0.67, w, h === 0.35 ? '#9d6041' : ink)
     }
-    group.add(solids.mesh(this.solid), walls.mesh(this.facade), road.mesh(this.street))
+    const street = road.mesh(this.street)
+    street.castShadow = false
+    group.add(solids.mesh(this.solid), walls.mesh(this.facade), street)
+    const planting = planted
+    for (let lane = 0; lane < 2; lane++)
+      for (let j = 0; j < 4; j++) {
+        const u = 16 + j * 16 + r() * 4
+        planting.push([
+          lane ? 8.5 : u,
+          0,
+          lane ? u : 8.5,
+          6.4 + r() * 2.6,
+          r() * 3.14,
+          r() > 0.5 ? '#ffdd8b' : '#a6d5a9',
+        ])
+      }
+    group.add(trees(planting))
     return group
   }
 }
