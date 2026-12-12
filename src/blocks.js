@@ -214,11 +214,16 @@ export class Blocks {
     this.atlas = new Map()
     this.street = pavement()
   }
+  release(block) {
+    this.parent.remove(block)
+    // Each block owns its geometry and instance buffers. The foliage material is shared.
+    for (const mesh of block.children) {
+      if (mesh.isInstancedMesh) mesh.dispose()
+      mesh.geometry.dispose()
+    }
+  }
   clean() {
-    this.blocks.forEach((b) => {
-      this.parent.remove(b)
-      b.children.forEach((m) => m.geometry.dispose())
-    })
+    this.blocks.forEach((block) => this.release(block))
     this.blocks.clear()
     this.last = ''
   }
@@ -261,8 +266,7 @@ export class Blocks {
       }
     for (const [id, b] of this.blocks)
       if (!keep.has(id)) {
-        this.parent.remove(b)
-        b.children.forEach((m) => m.geometry.dispose())
+        this.release(b)
         this.blocks.delete(id)
       }
     this.solid.color.set(night ? 0x6987b3 : 0xfff5ed)
