@@ -522,6 +522,7 @@ function menu() {
         .map(([cmd, i, name]) => btn(cmd, icon(i) + name, 'menurow'))
         .join('') +
       '</div></div>' +
+      btn('workshop', '<img src="./assets/momo.svg" width="23" alt=""> Meet Momo', 'bot-pass') +
       btn('viewer', '<i></i> View crew <kbd>V</kbd>', 'peek') +
       '<button class="sound" data-do="mute" aria-label="' +
       (options.muted ? 'Turn sound on' : 'Mute sound') +
@@ -1261,6 +1262,7 @@ function command(id) {
     if (action !== 'unpin' && !state.pin) toast('You found them all')
     return resume()
   }
+  if (action === 'workshop') return location.assign('./momo.html')
   if (action === 'viewer') return viewer()
   if (action === 'focus') {
     model.index = n
