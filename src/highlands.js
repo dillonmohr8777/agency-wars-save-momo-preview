@@ -1,36 +1,68 @@
-import { texture, trees } from './surfaces.js'
+import { texture } from './surfaces.js'
 import * as T from '../vendor/three.js'
-import { altitude, pathCenter, lookouts } from './terrain.js'
-import { clamp, random } from './city.js'
-import { bloomTexture } from './harbor.js'
+import { altitude } from './terrain.js'
+import { angle, clamp, random } from './city.js'
+import { grove } from './trail-grove.js'
+import { valley } from './trail-valley.js'
+import { signals, glider, fitGlider } from './trail-signals.js'
 
 const vec = (...a) => new T.Vector3(...a)
-const groundColor = (x, z) => {
-  const g =
-    0.5 +
-    0.18 * Math.sin(x * 0.21 + z * 0.12) +
-    0.14 * Math.cos(x * 0.64 - z * 0.57) +
-    0.12 * Math.sin(x * 0.83 + z * 0.52)
-  const h = altitude(x, z)
-  const green = new T.Color('#418440').lerp(new T.Color('#c7d54f'), g)
-  if (h < -11) green.lerp(new T.Color('#81a883'), 0.75)
-  const path = Math.abs(pathCenter(z) - x)
-  return green.lerp(new T.Color('#d0ae6b'), Math.max(0, 1 - path / 1.36) * 0.84)
+// Match terrain.pathCenter in both shaders so verge and footpath always meet.
+const verge = `
+  float pathDistance(vec2 p){
+    float x=p.x, z=p.y;
+    return abs(x-(.7*sin(z*.34)+9.*sin((z+8.)*.055)*min(1.,abs(z)/31.)))
+      -.07*sin(z*4.7+x*6.5)-.06*sin(x*2.75+z*1.36);
+  }
+`
+
+// Shared soft contact field. Trunks, stones, rails and piers stay grounded even
+// beyond the range of the moving hero shadow camera.
+function soil(small) {
+  const c = document.createElement('canvas')
+  const size = small ? 512 : 1024
+  c.width = c.height = size
+  const ctx = c.getContext('2d')
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, size, size)
+  ctx.translate(size / 2, size / 2)
+  ctx.scale(size / 256, -size / 256)
+  const shade = (x, z, radius, strength = 0.68) => {
+    const g = ctx.createRadialGradient(x, z, 0, x, z, radius)
+    g.addColorStop(0, 'rgba(0,0,0,' + strength + ')')
+    g.addColorStop(1, 'rgba(0,0,0,0)')
+    ctx.fillStyle = g
+    ctx.fillRect(x - radius, z - radius, radius * 2, radius * 2)
+  }
+  return { shade, map: new T.CanvasTexture(c) }
 }
 
-function terrain(small) {
-  const n = small ? 160 : 320,
+function terrain(small, contacts) {
+  const n = small ? 160 : 256,
     r = random(453),
     p = [],
     colors = [],
     indices = []
+  const moss = new T.Color('#385f3f'),
+    hay = new T.Color('#afaf59'),
+    bank = new T.Color('#56745c'),
+    c = new T.Color()
   for (let j = 0; j <= n; j++)
     for (let i = 0; i <= n; i++) {
       const x = ((i - n / 2) * 256) / n,
         z = ((j - n / 2) * 256) / n
-      const y = altitude(x, z)
+      // The playable bounds end at z = -91. The back bank rolls into water.
+      const y = altitude(x, z) - Math.max(0, -z - 113) * 0.7
       p.push(x, y, z)
-      const c = groundColor(x, z).multiplyScalar(0.88 + r() * 0.15)
+      const tone =
+        0.51 +
+        0.18 * Math.sin(x * 0.192 + z * 0.12) +
+        0.13 * Math.cos(x * 0.52 - z * 0.37) +
+        0.12 * Math.sin(x * 0.83 + z * 0.57) +
+        r() * 0.12
+      c.copy(moss)
+        .lerp(hay, tone)
+        .lerp(bank, clamp((-y - 10) * 0.16, 0, 1))
       colors.push(c.r, c.g, c.b)
       if (j && i) {
         const k = j * (n + 1) + i
@@ -48,24 +80,47 @@ function terrain(small) {
       'varying vec3 ground;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n ground=position;')
     shader.fragmentShader =
-      'varying vec3 ground; uniform sampler2D landTexture;\n' +
+      verge +
+      `
+      varying vec3 ground;
+      uniform sampler2D landTexture, gravel, occlusion;
+      uniform vec3 boots, companion;
+      float footprint(vec3 pose, vec2 q, float size) {
+        vec2 d=(q-pose.xz) / (size+.2*pose.y);
+        return exp(-dot(d,d)) / (1.+pose.y*2.8);
+      }
+      ` +
       shader.fragmentShader.replace(
-        '#include <opaque_fragment>',
+        '#include <color_fragment>',
         `
-      float patches=sin(ground.z*1.3+sin(ground.x*1.2))*sin(ground.x*.63-ground.z*.29);
-      outgoingLight*=(.69+.11*patches+texture2D(landTexture,ground.xz*.22).rgb*1.87);
-      outgoingLight+=vec3(.015,.024,.012);
-      #include <opaque_fragment>
+      #include <color_fragment>
+      vec2 q=ground.xz;
+      float grain=texture2D(gravel,q*.42).r;
+      float mottling=texture2D(landTexture,q*.17).g;
+      float noise=texture2D(landTexture,q*.038+vec2(.33,.17)).g;
+      float track=pathDistance(q)+clamp((grain-.2)*.65,-.12,.22);
+      vec3 meadow=diffuseColor.rgb*(.49+mottling*2.96+noise*.44);
+      vec3 dirt=mix(vec3(.34,.18,.092),vec3(.69,.47,.256),smoothstep(.02,.36,noise));
+      dirt*=(.52+min(grain*2.94,.95))*(1.-.14*smoothstep(.1,.95,track));
+      float shore=1.-smoothstep(-16.34,-15.73,ground.y+mottling*.4);
+      diffuseColor.rgb=mix(meadow,dirt,max(shore,1.-smoothstep(.61,1.19,track+mottling*.33)));
+      float shadow=texture2D(occlusion,q/256.+.5).r;
+      shadow*=1.-.8*footprint(boots,q,.37);
+      shadow*=1.-.81*footprint(companion,q,.43);
+      diffuseColor.rgb*=mix(vec3(.085,.13,.22),vec3(1.),shadow);
    `,
       )
     shader.uniforms.landTexture = { value: texture('lawn') }
+    shader.uniforms.gravel = { value: texture('road') }
+    Object.assign(shader.uniforms, contacts)
   }
   const mesh = new T.Mesh(g, mat)
   mesh.receiveShadow = true
   return mesh
 }
 
-function grass(small) {
+const grassSpan = 31
+function grass(small, contacts) {
   const r = random(92831),
     p = [],
     col = [],
@@ -74,7 +129,7 @@ function grass(small) {
     anchors = []
   const add = (x, y, z, u, v, size, c) => {
     const k = p.length / 3,
-      ray = r() * 0.08
+      ray = (r() - 0.3) * 0.064
     p.push(
       x - u,
       y,
@@ -94,22 +149,35 @@ function grass(small) {
     )
     ids.push(k, k + 1, k + 2, k + 1, k + 3, k + 2, k + 2, k + 3, k + 4)
     for (let a = 0; a < 5; a++) {
-      const l = a < 2 ? 0.46 : a < 4 ? 1.04 : 1.69
+      const l = a < 2 ? 0.35 : a < 4 ? 0.98 : 1.84
       col.push(c.r * l, c.g * l, c.b * l)
       anchors.push(x, z)
       leaf.push(a < 2 ? 0 : a < 4 ? 0.55 : 1)
     }
   }
-  const n = small ? 14500 : 36000
+  const n = small ? 5700 : 13600
   // Repeat a fixed meadow tile around the camera. Roots sample the same terrain function as the collision model.
+  const dark = new T.Color('#356440'),
+    bright = new T.Color('#c3c558'),
+    c = new T.Color()
   for (let i = 0; i < n; i++) {
-    const x = (r() - 0.5) * 42,
-      z = (r() - 0.5) * 42
-    const h = r() * 0.3 + 0.19,
-      b = r() * Math.PI,
-      sz = 0.023 + r() * 0.037
-    const c = new T.Color('#428237').lerp(new T.Color('#ccda49'), r() * 0.8)
-    add(x, -0.034, z, sz * Math.cos(b), sz * Math.sin(b), h, c)
+    const x = (r() - 0.5) * grassSpan,
+      z = (r() - 0.5) * grassSpan
+    const h = r() ** 1.5 * 0.32 + 0.15,
+      sz = 0.016 + r() * 0.019
+    c.copy(dark).lerp(bright, r() ** 1.3 * 0.85)
+    for (let j = 0; j < 3; j++) {
+      const b = (r() + j) * 2.094
+      add(
+        x + r() * 0.23,
+        -0.034,
+        z + r() * 0.23,
+        sz * Math.cos(b),
+        sz * Math.sin(b),
+        h * (0.72 + r() * 0.55),
+        c,
+      )
+    }
   }
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(p, 3))
@@ -125,13 +193,14 @@ function grass(small) {
     ),
   )
   const m = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
-  const uniforms = { wind: { value: 0 }, walker: { value: vec(0, 0, 0) } }
+  const uniforms = { wind: { value: 0 }, walker: { value: vec(0, 0, 0) }, occlusion: contacts.occlusion }
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms)
     shader.vertexShader =
+      verge +
       `
     attribute vec2 anchor; attribute float tip;
-    uniform float wind;uniform vec3 walker;
+    uniform float wind;uniform vec3 walker;uniform sampler2D occlusion;
     float land(vec2 p){
      float x=p.x,z=p.y;
      float rim=1./(1.+exp((z+38.+6.*sin(x*.065))/8.8));
@@ -146,25 +215,37 @@ function grass(small) {
         `
      vec3 transformed=position;
      vec2 root=anchor;
-     vec2 wrap=42.*floor((walker.xz-root+21.)/42.);
+     const float grassSpan=${grassSpan.toFixed(1)};
+     vec2 wrap=grassSpan*floor((walker.xz-root+grassSpan*.5)/grassSpan);
      transformed.xz+=wrap;
-     vec2 q=transformed.xz-walker.xz;
+     vec2 location=root+wrap;
+     vec2 q=location-walker.xz;
      float distanceToCamera=length(q);
-     float path=abs(transformed.x-(.7*sin(transformed.z*.34)+9.*sin((transformed.z+8.)*.055)*min(1.,abs(transformed.z)/31.)));
-     float amp=smoothstep(.44,1.8,path)*(1.-smoothstep(14.,20.,distanceToCamera));
-     float gust=sin(transformed.x*.47+transformed.z*.76+wind*2.6)+.37*sin(transformed.z*2.7+wind*4.4);
-     float contact=1.-smoothstep(.15,1.17,distanceToCamera);
-     transformed.y=land(transformed.xz)-.046+amp*(position.y+.04)*(1.-contact*.66);
-     transformed.xz+=tip*tip*(vec2(.111*gust,.055*gust)+.32*q*contact);
+     float path=pathDistance(location);
+     float amp=smoothstep(.63,1.34,path)*(1.-smoothstep(8.,grassSpan*.49,distanceToCamera));
+     float gust=sin(location.x*.47+location.y*.76+wind*2.1)+.37*sin(location.y*2.7+wind*3.1);
+     float contact=1.-smoothstep(.12,.94,distanceToCamera);
+     float patchSize=.93+.24*sin(location.x*1.79+sin(location.y*.91))*cos(location.y*2.4);
+     float floorY=land(location);
+     transformed.y=floorY-.037+amp*patchSize*(position.y+.04)*(1.-contact*.8);
+     transformed.xz+=amp*tip*tip*(vec2(.065*gust,.038*gust)+.28*q*contact);
+     vColor.rgb*=.24+.76*texture2D(occlusion,location/256.+.5).r;
+     vColor.rgb+=vec3(.085,.046,.004)*tip*tip*(1.+gust*.44);
+     if (amp<.01 || floorY< -16.1) transformed=vec3(location.x,floorY-.16,location.y);
    `,
       )
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <opaque_fragment>',
-      `
-    outgoingLight=mix(outgoingLight,diffuseColor.rgb,.38);
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <normal_fragment_begin>',
+        '#include <normal_fragment_begin>\nnormal *= faceDirection;',
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `
+    outgoingLight=mix(outgoingLight,diffuseColor.rgb,.11);
     #include <opaque_fragment>
    `,
-    )
+      )
   }
   const mesh = new T.Mesh(g, m)
   mesh.receiveShadow = true
@@ -172,411 +253,99 @@ function grass(small) {
   return { mesh, uniforms }
 }
 
-function mass(geometry, poses, light = false) {
-  const obj = new T.Object3D()
-  const mat = light
-    ? new T.MeshBasicMaterial()
-    : new T.MeshStandardMaterial({ roughness: 0.92, flatShading: true })
-  const mesh = new T.InstancedMesh(geometry, mat, poses.length)
-  for (const [i, [x, y, z, w, h, d, col, pitch = 0, yaw = 0, roll = 0]] of poses.entries()) {
-    obj.position.set(x, y, z)
-    obj.scale.set(w, h, d)
-    obj.rotation.set(pitch, yaw, roll)
-    obj.updateMatrix()
-    mesh.setMatrixAt(i, obj.matrix)
-    mesh.setColorAt(i, new T.Color(col))
-  }
-  mesh.castShadow = !light
-  mesh.receiveShadow = !light
-  return mesh
-}
-
-function leafTexture() {
-  const c = document.createElement('canvas')
-  c.width = c.height = 128
-  const b = c.getContext('2d'),
-    r = random(28)
-  b.translate(64, 64)
-  for (let i = 0; i < 144; i++) {
-    const a = r() * Math.PI * 2,
-      h = 53 * Math.sqrt(r())
-    b.beginPath()
-    b.fillStyle = 'rgba(255,255,255,.96)'
-    b.ellipse(Math.cos(a) * h, Math.sin(a) * h * 0.85, 4 + r() * 8, 2.8 + r() * 3.8, a + 0.57, 0, Math.PI * 2)
-    b.fill()
-  }
-  return new T.CanvasTexture(c)
-}
-
-function grove(small) {
-  const group = new T.Group(),
-    r = random(782),
-    rocks = [],
-    bark = [],
-    leaves = [],
-    bulbs = [],
-    poles = [],
-    needles = [],
-    scenery = []
-  const stone = ['#656e75', '#809095', '#888474', '#6c6f65', '#918870', '#5b767b']
-  function pick(a) {
-    return a[Math.floor(r() * a.length)]
-  }
-  function branch(x, y, z, X, Y, Z, radius) {
-    const v = vec(X - x, Y - y, Z - z),
-      length = v.length()
-    const dir = new T.Quaternion().setFromUnitVectors(vec(0, 1, 0), v.normalize())
-    const e = new T.Euler().setFromQuaternion(dir)
-    bark.push([
-      (x + X) * 0.5,
-      (y + Y) * 0.5,
-      (z + Z) * 0.5,
-      radius,
-      length,
-      radius,
-      pick(['#614233', '#613e32', '#482f31']),
-      e.x,
-      e.y,
-      e.z,
-    ])
-  }
-  function tree(x, z, scale, autumn = false) {
-    const y = altitude(x, z) - 0.32,
-      lean = scale * (r() - 0.5),
-      size = scale
-    const colors = autumn
-      ? ['#87331b', '#bb4620', '#dd7122', '#fb9b2c', '#ffce43']
-      : ['#10483b', '#236639', '#4d9229', '#95be2f', '#d1db52']
-    branch(x, y, z, x + lean, y + 3.4 * size, z + 0.2 * size, 0.37 * size)
-    for (let k = 0; k < 6; k++) {
-      const a = k * 2.4
-      branch(
-        x,
-        y + size * 0.86,
-        z,
-        x + Math.sin(a) * 0.89 * size,
-        y + 0.18,
-        z + Math.cos(a) * 0.89 * size,
-        0.15 * size,
-      )
-    }
-    for (let j = 0; j < 9; j++) {
-      const a = j * 2.39,
-        rho = (j === 8 ? 0.1 : 1 + r() * 1.38) * scale
-      const u = x + lean + Math.sin(a) * rho,
-        w = z + Math.cos(a) * rho,
-        h = y + (4.66 + r() * 1.5) * scale - rho * 0.42
-      branch(x + lean * 0.72, y + 2.45 * size, z, u, h, w, 0.135 * size)
-      const R = (1.12 + r() * 0.74) * scale
-      for (let k = 0; k < (small ? 13 : 23); k++) {
-        const ang = r() * Math.PI * 2,
-          d = r() ** 0.45 * R,
-          e = r() * 2 - 1
-        const dx = Math.sin(ang) * d,
-          dz = Math.cos(ang) * d
-        const X = u + dx,
-          Y = h + e * 0.69 * R,
-          Z = w + dz
-        const col = colors[clamp(Math.floor(2 + e * 1.85 - dx * 0.27 - dz * 0.45 + r() * 0.63), 0, 4)]
-        leaves.push([
-          X,
-          Y,
-          Z,
-          (0.94 + r() * 0.86) * size,
-          (1 + r() * 0.88) * size,
-          1,
-          col,
-          (r() - 0.5) * 2.4,
-          r() * Math.PI,
-          ang,
-        ])
-      }
-    }
-  }
-  // Frame the overlook without blocking the route into the basin.
-  for (const [x, z, q, a] of [
-    [-7, -5, 1.58, 0],
-    [9, -9, 1.45, 1],
-    [5, 6, 1.31, 0],
-    [-13, -18, 0.9, 1],
-    [-20, -21, 1.1, 0],
-    [18, -29, 1.4, 0],
-  ])
-    tree(x, z, q, !!a)
-  for (let i = 0; i < (small ? 85 : 156); i++) {
-    const x = (r() - 0.5) * 205,
-      z = (r() - 0.5) * 188
-    if (
-      (Math.abs(x) < 17 && z < 17) ||
-      Math.abs(x - pathCenter(z)) < 4 ||
-      lookouts.some((q) => Math.hypot(q.x - x, q.z - z) < 4)
-    )
-      continue
-    if (i % 3 === 0) tree(x, z, 0.7 + r() * 0.83, i % 9 === 0)
-    else {
-      const h = altitude(x, z),
-        height = 3.3 + r() * 8
-      bark.push([x, h + height * 0.36, z, 0.23, height * 0.81, 0.23, '#583e2f'])
-      for (let j = 0; j < 6; j++) {
-        const w = height * (0.25 - 0.025 * j)
-        needles.push([
-          x,
-          h + height * (0.35 + j * 0.116),
-          z,
-          w,
-          height * 0.42,
-          w,
-          ['#214b42', '#1e5950', '#1c6753', '#3c8451', '#589349', '#91ad42'][j],
-          0,
-          r() * 4,
-          0,
-        ])
-      }
-    }
-  }
-  for (let i = 0; i < 860; i++) {
-    const x = r() * 226 - 113,
-      z = r() * 220 - 110
-    if (Math.abs(pathCenter(z) - x) < 1.9 || Math.hypot(x, z) < 6) continue
-    const R = 0.19 + r() ** 3 * 1.46,
-      h = altitude(x, z)
-    rocks.push([
-      x,
-      h - 0.09,
-      z,
-      R,
-      R * (0.31 + r() * 0.38),
-      R * (0.56 + r()),
-      pick(stone),
-      0.16 * r(),
-      r() * 6,
-      r() * 0.36,
-    ])
-  }
-  for (let i = 0; i < 440; i++) {
-    const x = (r() - 0.5) * 535,
-      z = -120 - r() * 160,
-      R = 7 + r() * 26
-    if (Math.abs(x) < 46 + Math.sin(z * 0.044) * 29) continue
-    const h = -30 + r() * 17 + Math.abs(x) * 0.055
-    rocks.push([
-      x,
-      h,
-      z,
-      R,
-      R * (0.48 + r() * 0.5),
-      R,
-      pick(['#3b706b', '#649481', '#336578', '#61878c']),
-      r() * 0.4,
-      r() * 6,
-      r() * 0.55,
-    ])
-  }
-  for (let i = 0; i < (small ? 340 : 780); i++) {
-    const x = (r() - 0.5) * 115,
-      z = (r() - 0.5) * 113
-    if (Math.abs(pathCenter(z) - x) < 1.36) continue
-    const hue = pick(['#faeee0', '#ffbe21', '#ff8b49', '#97acff', '#fffce4', '#ffd969'])
-    for (let j = 0; j < (small ? 4 : 7); j++) {
-      const u = x + r() * 2 - 1,
-        v = z + r() * 2 - 1,
-        y = altitude(u, v),
-        h = 0.15 + 0.2 * r()
-      bulbs.push([u, y + h, v, 0.048, 0.036, 0.04, hue, 0.17, r(), 0.26])
-    }
-  }
-  // Stone arches, an old aqueduct and a signal tower.
-  for (const [x, z, h] of [
-    [-18, -18, 4.6],
-    [29, -70, 6.2],
-    [8, 58, 5.3],
-    [-52, -76, 4.3],
-    [64, -38, 5],
-  ]) {
-    const y = altitude(x, z)
-    for (const d of [-1, 1]) {
-      for (let j = 0; j < 8; j++)
-        scenery.push([
-          x + d * 2.73,
-          y - 0.78 + ((h + 1) * j) / 8,
-          z,
-          1.36,
-          (h + 1) / 8 - 0.018,
-          1.48,
-          pick(stone),
-          0,
-          r() * 0.08,
-          0,
-        ])
-      scenery.push([x + d * 2.73, y + h - 0.55, z, 1.78, 0.44, 1.84, '#c1b697'])
-    }
-    for (let i = 0; i < 15; i++) {
-      const a = (Math.PI * (i + 0.5)) / 15
-      scenery.push([
-        x + 2.73 * Math.cos(a),
-        y + h - 0.4 + 2.73 * Math.sin(a),
-        z,
-        1.25,
-        0.59,
-        1.53,
-        i === 7 ? '#f0d899' : pick(stone),
-        0,
-        0,
-        a,
-      ])
-    }
-  }
-  for (let i = 0; i < 19; i++) {
-    const x = -99 + i * 11
-    scenery.push([x, -9, -107, 2.4, 31, 2.35, '#779195'])
-    scenery.push([x, 6, -107, 11.1, 1.25, 3, '#81837c'])
-    for (let j = 0; j < 10; j++) {
-      const a = ((j + 0.5) * Math.PI) / 10
-      scenery.push([
-        x + 5.5 + 5.48 * Math.cos(a),
-        0.4 + 5.5 * Math.sin(a),
-        -107,
-        1.31,
-        1.92,
-        2.45,
-        '#819290',
-        0,
-        0,
-        a,
-      ])
-    }
-  }
-  for (const q of lookouts) {
-    const y = altitude(q.x, q.z)
-    for (const d of [-1, 1]) {
-      poles.push([q.x + 2.42 * d, y + 1.27, q.z, 0.12, 3.68, 0.12, '#614030'])
-      poles.push([q.x + 2.42 * d, y + 3.17, q.z, 0.21, 0.24, 0.21, '#ffcb47'])
-      for (let k = 0; k < 8; k++)
-        poles.push([
-          q.x + d * (2.49 + k * 0.16),
-          y + 2.73 + 0.082 * Math.sin(k * 0.85),
-          q.z + 0.11 * Math.cos(k * 0.95),
-          0.175,
-          0.56 - k * 0.046,
-          0.025,
-          '#dc5329',
-        ])
-    }
-  }
-  const leaf = mass(new T.PlaneGeometry(1.5, 1.5), leaves, true)
-  leaf.material.map = leafTexture()
-  leaf.material.side = T.DoubleSide
-  leaf.material.alphaTest = 0.46
-  const time = { value: 0 }
-  leaf.material.onBeforeCompile = (shader) => {
-    shader.uniforms.clock = time
-    shader.vertexShader =
-      'uniform float clock;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
+// A soft rim on the backlit suit. Each stage has its own actor materials.
+export function edgeLight(root) {
+  if (root.userData.trailLight) return
+  root.userData.trailLight = true
+  root.traverse((o) => {
+    if (!o.isMesh || !o.material.isMeshStandardMaterial) return
+    o.material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
         `
-    #include <begin_vertex>
-    transformed.x+=.073*sin(clock*1.96+instanceMatrix[3].z+position.y*1.3);
-    transformed.y+=.044*sin(clock*2.14+instanceMatrix[3].x+position.x*1.75);
-  `,
+        vec3 key=normalize(mat3(viewMatrix)*vec3(-.46,.64,-1.));
+        float edge=pow(1.-max(0.,dot(normal,normalize(vViewPosition))),2.7);
+        float facing=smoothstep(-.43,.64,dot(key,normal));
+        outgoingLight*=1.23;
+        outgoingLight+=vec3(.004,.007,.012);
+        outgoingLight+=edge*mix(vec3(.018,.032,.052),vec3(.49,.24,.1),facing);
+        #include <opaque_fragment>
+      `,
       )
-  }
-  group.add(
-    leaf,
-    mass(new T.CylinderGeometry(0.71, 1.1, 1, 8), bark),
-    mass(new T.SphereGeometry(1, small ? 5 : 7, small ? 3 : 5), rocks),
-    mass(new T.CylinderGeometry(0.03, 1, 1, 8), needles),
-    mass(new T.BoxGeometry(), scenery),
-    mass(new T.BoxGeometry(), poles),
-    mass(new T.SphereGeometry(1, 5, 3), bulbs, true),
-  )
-  const wild = []
-  for (let k = 0; k < 145; k++) {
-    const x = r() * 196 - 98,
-      z = r() * 158 - 89
-    if (Math.abs(x) < 12 || Math.abs(x - pathCenter(z)) < 5) continue
-    wild.push([x, altitude(x, z), z, 4 + r() * 7, r() * Math.PI, r() > 0.49 ? '#fff095' : '#bad784'])
-  }
-  group.add(trees(wild))
-  return { group, time }
+    }
+    o.material.needsUpdate = true
+  })
+}
+
+// Split rails and trees are scenery, so the player can walk through them.
+// Fade only the part between the tracking camera and the player's silhouette.
+// Screen-door coverage keeps the rest of the mesh opaque and depth-tested.
+function keepInView(group, hero) {
+  group.traverse((o) => {
+    if (!o.isMesh || o.userData.underfoot) return
+    const material = o.material
+    if (material.userData.persistent) {
+      o.material = material.clone()
+      o.material.onBeforeCompile = material.onBeforeCompile
+    }
+    const setup = o.material.onBeforeCompile
+    const key = o.material.customProgramCacheKey() + '/trail-cutaway'
+    o.material.customProgramCacheKey = () => key
+    o.material.onBeforeCompile = (shader, renderer) => {
+      setup.call(o.material, shader, renderer)
+      shader.uniforms.trailHero = hero
+      shader.vertexShader =
+        `
+        uniform vec3 trailHero; varying vec3 playerPoint, scenePoint;
+      ` +
+        shader.vertexShader.replace(
+          '#include <project_vertex>',
+          `
+        #include <project_vertex>
+        playerPoint=-(viewMatrix*vec4(trailHero,1.)).xyz;
+        scenePoint=-mvPosition.xyz;
+      `,
+        )
+      shader.fragmentShader =
+        'varying vec3 playerPoint, scenePoint;\n' +
+        shader.fragmentShader.replace(
+          '#include <clipping_planes_fragment>',
+          `
+        #include <clipping_planes_fragment>
+        if(scenePoint.z<playerPoint.z+.1) {
+          vec2 gap=scenePoint.xy*playerPoint.z/max(scenePoint.z,.001)-playerPoint.xy;
+          float outer=length(gap*vec2(.92,.23));
+          float visibility=smoothstep(.58,1.16,outer)*smoothstep(.61,1.76,scenePoint.z);
+          float threshold=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+          if (threshold>visibility) discard;
+        }
+      `,
+        )
+    }
+  })
 }
 
 export class Highlands {
   constructor(small) {
     this.base = new T.Group()
-    this.land = terrain(small)
-    this.blades = grass(small)
-    this.trees = grove(small)
-    this.lake = new T.Mesh(
-      new T.PlaneGeometry(700, 440),
-      new T.ShaderMaterial({
-        uniforms: { time: { value: 0 } },
-        vertexShader: `varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-        fragmentShader: `uniform float time;varying vec3 w;
-    void main(){
-      float d=length(w-cameraPosition);
-      float t=sin(w.z*2.+w.x*.3+time)+.61*sin(w.x*1.27+w.z*4.9+sin(time+w.z))+.3*sin(w.z*13.+time*2.);
-      float sun=smoothstep(.7,.99,dot(normalize(w.xz-cameraPosition.xz),normalize(vec2(-.35,-1.))));
-      vec3 c=mix(vec3(.07,.52,.58),vec3(.32,.72,.78),.4+t*.23);
-      c+=vec3(1.,.82,.47)*sun*smoothstep(.75,1.85,t);
-      gl_FragColor=vec4(mix(c,vec3(.75,.847,.91),smoothstep(65.,261.,d)),1.);
-    }`,
-      }),
-    )
-    this.lake.rotation.x = -Math.PI / 2
-    this.lake.position.set(0, -16.31, -198)
-    this.base.add(this.land, this.blades.mesh, this.trees.group, this.lake)
-    const rings = []
-    for (let i = 0; i < 56; i++) {
-      const a = (2 * Math.PI * i) / 56
-      rings.push([
-        Math.cos(a) * 1.38,
-        Math.sin(a) * 1.38,
-        0,
-        0.048,
-        i % 4 === 0 ? 0.176 : 0.118,
-        0.087,
-        i % 4 === 0 ? '#ffffff' : '#ffe069',
-        0,
-        0,
-        a,
-      ])
+    const { shade, map } = soil(small)
+    this.time = { value: 0 }
+    this.contacts = {
+      occlusion: { value: map },
+      boots: { value: vec(0, 0, 0) },
+      companion: { value: vec(0, 0, 0) },
     }
-    this.beacon = mass(new T.BoxGeometry(), rings, true)
-    this.glow = new T.Sprite(
-      new T.SpriteMaterial({
-        map: bloomTexture(),
-        color: 0xffb336,
-        blending: T.AdditiveBlending,
-        transparent: true,
-        depthWrite: false,
-        opacity: 0.56,
-      }),
-    )
-    this.glow.scale.set(6, 6, 1)
-    this.base.add(this.beacon, this.glow)
-    const sails = [],
-      ribs = []
-    for (const d of [-1, 1]) {
-      for (let j = 0; j < 10; j++) {
-        const u = j * 0.15
-        sails.push([
-          d * (u + 0.09),
-          0.38 - u * 0.35,
-          -u * 0.18,
-          0.175,
-          0.044,
-          0.84 - u * 0.26,
-          j === 0 || j === 9 ? '#f27b31' : j % 2 ? '#157c91' : '#33bfc2',
-          0.15,
-          0,
-          -d * 0.34,
-        ])
-      }
-      ribs.push([d * 0.46, -0.04, 0, 0.028, 1.03, 0.024, '#45302c', 0, 0, -d * 1.02])
-    }
-    this.sail = mass(new T.BoxGeometry(), sails.concat(ribs))
-    this.base.add(this.sail)
+    this.land = terrain(small, this.contacts)
+    this.blades = grass(small, this.contacts)
+    this.signals = signals(shade, this.time)
+    this.sail = glider()
+    this.hero = { value: vec(0, 0, 0) }
+    const forest = grove(small, shade, this.time)
+    keepInView(forest, this.hero)
+    keepInView(this.signals.posts, this.hero)
+    this.valley = valley(small, shade, this.time, this.hero)
+    keepInView(this.valley.cabins, this.hero)
+    this.base.add(this.land, this.blades.mesh, forest, this.valley.group, this.signals.group, this.sail)
   }
   frame(world, s, dt, settings) {
     const { p } = s,
@@ -588,35 +357,52 @@ export class Highlands {
       A = Math.sin(theta),
       B = -Math.cos(theta),
       narrow = innerWidth < innerHeight
-    const shoulder = narrow ? 0.8 : 1.04
-    const back = settings.high ? 6.7 : narrow ? 4.67 : 4.08
-    const eye = altitude(p.x - A * back, p.z - B * back)
-    const goal = Math.max(floor + 2.33 + p.y * 0.84 + (settings.high ? 1.74 : 0), eye + 1.25)
-    s.eye = s.eye == null ? goal : s.eye + (goal - s.eye) * clamp(dt * 9, 0.14, 1)
+    const shoulder = narrow ? 0.55 : 1.24
+    const back = settings.high ? 6.9 : narrow ? 4.98 : 4.67
+    const eye = altitude(p.x - A * back - B * shoulder, p.z - B * back + A * shoulder)
+    const goal = Math.max(floor + 2.17 + p.y * 0.82 + (settings.high ? 1.82 : 0), eye + 1.04)
+    s.eye =
+      s.eye == null || Math.abs(s.eye - goal) > 4 ? goal : s.eye + (goal - s.eye) * (1 - Math.exp(-dt * 10))
     c.position.set(p.x - A * back - B * shoulder, s.eye, p.z - B * back + A * shoulder)
-    const pitch = clamp((altitude(p.x + A * 6, p.z + B * 6) - floor) * 0.27, -0.67, 0.61)
+    const pitch = clamp((altitude(p.x + A * 6, p.z + B * 6) - floor) * 0.24, -0.65, 0.61)
     c.lookAt(
       p.x + A * 3.9 - B * shoulder * 0.38,
-      floor + 1.06 + pitch + p.y * 0.58,
+      floor + 1.02 + pitch + p.y * 0.68,
       p.z + B * 3.9 + A * shoulder * 0.38,
     )
-    c.fov = (narrow ? 64 : 57) + (p.flying ? 8 : 0)
+    const fov = (narrow ? 63 : 54) + (p.flying && !settings.still ? 6 : 0)
+    s.trailFov =
+      s.trailFov == null || settings.still ? fov : s.trailFov + (fov - s.trailFov) * (1 - Math.exp(-dt * 7))
+    c.fov = s.trailFov
     c.updateProjectionMatrix()
     c.updateMatrixWorld()
     world.sky.position.copy(c.position)
     world.sky.material.uniforms.time.value = t
     world.dust.position.set(p.x, floor, p.z)
     world.dust.material.uniforms.time.value = t
-    world.footShadow.position.set(p.x, floor + 0.085, p.z)
-    world.footShadow.visible = true
+    world.footShadow.visible = false
     world.poolLight.visible = false
+    this.contacts.boots.value.set(p.x, p.y, p.z)
+    this.hero.value.set(p.x, floor + p.y + 0.95, p.z)
+    this.contacts.companion.value.set(0, 500, 0)
     this.blades.uniforms.walker.value.set(p.x, floor, p.z)
-    this.blades.uniforms.wind.value = this.trees.time.value = this.lake.material.uniforms.time.value = t
+    this.blades.uniforms.wind.value = this.time.value = t
+    this.valley.update(t)
     const sun = world.sun
-    sun.position.set(p.x - 16, 33 + floor, p.z - 23)
+    // Backlight from the painted sun. Sky fill keeps shadow detail on the hero.
+    sun.position.set(p.x - 18, 25 + floor, p.z - 39)
     sun.target.position.set(p.x, floor, p.z)
+    sun.color.setHex(0xffdbac)
+    sun.intensity = 3.88
+    world.light.color.setHex(0xcddfff)
+    world.light.groundColor.setHex(0xe2c5ac)
+    world.light.intensity = 1.47
+    world.scene.fog.color.setHex(0xa8b6cd)
+    world.scene.fog.density = 0.00585
     const motion = p.flying
-      ? 'Present'
+      ? s.hero === 3
+        ? 'Flight'
+        : 'Glide'
       : p.y > 0.03
         ? 'Jump'
         : p.speed > 2.3
@@ -625,34 +411,45 @@ export class Highlands {
             ? 'Walk'
             : 'Idle'
     const human = world.human(s.hero, p, dt, motion, p.speed > 0 ? 1.64 : 1, 0, 0, 1)
+    if (s.hero < 3) edgeLight(human)
     human.position.y = floor + p.y + 0.024
-    this.sail.visible = !!p.flying
-    this.sail.position.set(p.x, floor + 1.84 + p.y, p.z)
-    this.sail.rotation.y = -p.yaw
+    this.sail.visible = !!p.flying && s.hero !== 3
+    if (this.sail.visible) fitGlider(this.sail, human, p.yaw, t)
     const target = s.pin || s.target
-    this.beacon.visible = this.glow.visible = !!target
+    this.signals.update(s, target, theta, t)
     if (target) {
       const y = altitude(target.x, target.z)
-      this.beacon.position.set(target.x, y + 1.62, target.z)
-      this.beacon.rotation.set(0, -theta, t * 0.23)
-      this.glow.position.copy(this.beacon.position)
-      world.label(target, y + 3.55, s.k === 'C' ? 'MOMO' : target.name || 'Lookout')
-      if (s.k === 'C')
-        world.human(3, { ...target, yaw: Math.PI }, dt, 'Happy', 1.15, y + 0.14 + 0.094 * Math.sin(t * 3))
+      world.label(target, y + 3.54, s.k === 'C' ? 'MOMO' : target.name || 'Lookout')
+      if (s.k === 'C') {
+        const lift = 0.68 + 0.085 * Math.sin(t * 2.8)
+        const yaw = Math.atan2(p.x - target.x, target.z - p.z)
+        world.human(3, { ...target, yaw }, dt, 'Happy', 1.15, y + lift, 0, 1.36)
+        this.contacts.companion.value.set(target.x, lift, target.z)
+      }
     }
-    if (s.roam) {
-      const x = p.x + B * 1.24 - A * 0.72,
-        z = p.z - A * 1.24 - B * 0.72
-      world.human(3, { x, z, yaw: p.yaw }, dt, 'Bounce', 1.5, altitude(x, z) + p.y + 0.27)
-      for (const q of lookouts)
-        if (!s.save.lookouts.includes(q.id) && target !== q) {
-          const y = altitude(q.x, q.z)
-          world.box(q.x, y + 3.6, q.z, 0.12, 7, 0.12, 0x66fff6, 0.65)
-          world.box(q.x, y + 7.1, q.z, 0.77, 0.77, 0.77, 0xffec9e).rotation.y = t * 0.94
-        }
+    if (s.roam && s.hero !== 3) {
+      // Bring Momo into the portrait safe area and let him look back while idle.
+      const offset = narrow ? -Math.min(1.14, c.aspect * 2.62) : 1.07
+      const lead = narrow ? -0.15 : -0.29
+      const x = p.x + B * offset + A * lead,
+        z = p.z - A * offset + B * lead
+      const yaw = p.speed > 0.14 || p.flying ? p.yaw : theta + Math.PI - (narrow ? -0.44 : 0.44)
+      this.facing =
+        this.facing == null || settings.still
+          ? yaw
+          : this.facing + angle(yaw - this.facing) * (1 - Math.exp(-dt * 5.5))
+      const lift = p.y + (narrow ? 0.18 : 0.48)
+      world.human(
+        3,
+        { x, z, yaw: this.facing },
+        dt,
+        p.flying ? 'Flight' : 'Bounce',
+        1.5,
+        altitude(x, z) + lift,
+      )
+      this.contacts.companion.value.set(x, lift, z)
     }
     for (let i = world.count; i < world.props.length; i++) world.props[i].visible = false
-
     gl.render(world.scene, c)
   }
 }

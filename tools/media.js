@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 // The checkout owns the hashes. Hosts without Git LFS can obtain the same public
 // art from the immutable art revision, never an unpinned branch or execution URL.
 const library =
-  'https://media.githubusercontent.com/media/dillonmohr8777/agency-wars-save-momo-preview/3a6257fd902cf251dc2d34c497bd87c98c67c64b/'
+  'https://media.githubusercontent.com/media/dillonmohr8777/agency-wars-save-momo-preview/829ad0e816e25ac8e5127847665259250b5e5943/'
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex')
 export async function readMedia(name) {
   const raw = await readFile(name)

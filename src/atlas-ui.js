@@ -1,13 +1,13 @@
 import data from './places.js'
 import { local, lonlat, mapLinks, countyAt, town, nearestPlace } from './region.js'
 import { altitude, lookouts, pathCenter } from './terrain.js'
-import { dist } from './city.js'
+import { clamp, dist } from './city.js'
 
-const ink = '#07182a',
-  sea = '#0d354b',
-  gold = '#ffd477',
-  mint = '#66f4db',
-  cream = '#fff3d3'
+const ink = '#0c1d30',
+  sea = '#0c2538',
+  gold = '#ffca60',
+  mint = '#71efdb',
+  cream = '#fff6df'
 const get = (id) => document.getElementById(id)
 export const countyLabel = (id) => data.counties[id]?.slice(0, 2).join(' · ') || 'Greater Philadelphia'
 const canvasPoint = (e, canvas) => {
@@ -20,75 +20,120 @@ function spot(c, x, y, r, color) {
   c.arc(x, y, r, 0, 2 * Math.PI)
   c.fill()
 }
-function caption(c, x, y, v, col = cream, size = 18) {
+function caption(c, x, y, v, col = cream, size = 18, limit = 620) {
   c.font = size + 'px Label'
   c.textAlign = 'center'
-  c.lineWidth = 4
+  c.lineJoin = 'round'
+  c.lineWidth = 5
   c.strokeStyle = ink
-  c.strokeText(v, x, y)
+  c.strokeText(v, x, y, limit)
   c.fillStyle = col
-  c.fillText(v, x, y)
+  c.fillText(v, x, y, limit)
 }
 function path(c, arr, X, Z) {
   c.moveTo(X(arr[0]), Z(arr[1]))
   for (let j = 2; j < arr.length; j += 2) c.lineTo(X(arr[j]), Z(arr[j + 1]))
 }
-function rider(c, x, y, d, scale = 1) {
+export function rider(c, x, y, d, scale = 1) {
   c.save()
   c.translate(x, y)
   c.rotate(d)
   c.scale(scale, scale)
   c.fillStyle = mint
-  c.lineWidth = 2
+  c.lineJoin = 'round'
+  c.lineWidth = 2.2
   c.strokeStyle = ink
   c.beginPath()
-  c.moveTo(0, -11)
-  c.lineTo(8, 8)
-  c.lineTo(0, 4)
-  c.lineTo(-8, 8)
+  c.moveTo(0, -12)
+  c.lineTo(9, 8)
+  c.lineTo(0, 5)
+  c.lineTo(-9, 8)
   c.closePath()
   c.fill()
   c.stroke()
+  c.fillStyle = '#effff9'
+  c.beginPath()
+  c.moveTo(0, -9)
+  c.lineTo(0, 4)
+  c.lineTo(-6, 6)
+  c.fill()
   c.restore()
 }
-function trailMap(c, s, X, Z, full, w) {
-  const cells = full ? 72 : 18
-  const unit = full ? 210 / cells : 132 / cells
-  const left = full ? -105 : s.p.x - 66,
-    top = full ? -105 : s.p.z - 66
-  for (let i = 0; i < cells; i++)
-    for (let j = 0; j < cells; j++) {
-      const x = left + i * unit,
-        z = top + j * unit,
-        y = altitude(x, z)
-      c.fillStyle =
-        y < -15
-          ? '#388b9d'
-          : y < -9
-            ? '#416f5e'
-            : y < -3
-              ? '#4d875a'
-              : y < 1
-                ? '#69a05d'
-                : y < 5
-                  ? '#7faa5b'
-                  : '#a1ad67'
-      c.fillRect(X(x), Z(z), X(x + unit) - X(x) + 1, Z(z + unit) - Z(z) + 1)
+
+// Shade the actual trail relief once. The moving radar and the full chart use
+// exactly the same two-metre contours, including when the view turns.
+let relief
+function terrainSheet() {
+  if (relief) return relief
+  const size = 480
+  relief = document.createElement('canvas')
+  relief.width = relief.height = size
+  const ctx = relief.getContext('2d')
+  const image = ctx.createImageData(size, size)
+  const row = new Float32Array(size)
+  for (let j = 0; j < size; j++) {
+    let left
+    for (let i = 0; i < size; i++) {
+      const y = altitude((i / size - 0.5) * 320, (j / size - 0.5) * 320)
+      const level = Math.floor(y / 2)
+      const edge = i && j && (Math.floor(left / 2) !== level || Math.floor(row[i] / 2) !== level)
+      const light = i && j ? clamp(46 * (2 * y - left - row[i]), -20, 22) : 0
+      const h = clamp((y + 13) / 22, 0, 1)
+      const shade = edge ? -19 : light
+      const at = (j * size + i) * 4
+      image.data[at] = 23 + 68 * h + shade
+      image.data[at + 1] = 69 + 73 * h + shade
+      image.data[at + 2] = (y < -15 ? 125 : 79 + 18 * h) + shade
+      image.data[at + 3] = 255
+      left = row[i] = y
     }
-  c.lineWidth = full ? 9 : 3
-  c.strokeStyle = '#dbc289'
+  }
+  ctx.putImageData(image, 0, 0)
+  return relief
+}
+function trailMap(c, s, X, Z, full, w) {
+  c.drawImage(terrainSheet(), X(-160), Z(-160), X(160) - X(-160), Z(160) - Z(-160))
+  c.lineWidth = full ? 8 : 2.7
+  c.strokeStyle = '#e5c994'
+  c.lineCap = 'round'
   c.beginPath()
   for (let z = -92; z < 77; z++) c.lineTo(X(pathCenter(z)), Z(z))
   c.stroke()
   if (s.roam)
     for (const t of lookouts) {
       const found = s.save.lookouts.includes(t.id)
-      spot(c, X(t.x), Z(t.z), full ? 10 : 4, found ? mint : cream)
-      if (full) caption(c, X(t.x), Z(t.z) - 15, t.name, found ? mint : cream, 19)
+      const color = found ? mint : cream
+      spot(c, X(t.x), Z(t.z), full ? 11 : 4.3, ink)
+      spot(c, X(t.x), Z(t.z), full ? 8 : 3, color)
+      if (full) {
+        const tx = clamp(X(t.x), 76 - w / 2, w / 2 - 76)
+        caption(c, tx, Z(t.z) + (t.id === 11 ? 35 : -17), t.name, color, 22, 145)
+      }
     }
 }
-function localMap(c, s, X, Z, scale, full) {
-  const size = full ? 460 : s.flying ? 330 : s.car ? 174 : 105
+// The same street geometry is drawn many times as the player rotates. Keep
+// vector paths with their source tile so leaving a neighborhood releases both.
+const traces = new WeakMap()
+function tileTraces(tile) {
+  if (traces.has(tile)) return traces.get(tile)
+  const roads = [new Path2D(), new Path2D()]
+  const blocks = new Path2D()
+  const x = (v) => v - tile.ox,
+    z = (v) => v - tile.oz
+  for (const b of tile.buildings) {
+    if (b.area < 15) continue
+    for (const ring of b.polygon) {
+      path(blocks, ring, x, z)
+      blocks.closePath()
+    }
+  }
+  for (const road of tile.roads) path(roads[+(road.width >= 9)], road.pts, x, z)
+  const result = { roads, blocks }
+  traces.set(tile, result)
+  return result
+}
+function localMap(c, s, X, Z, scale, full, w) {
+  const size = w / (2 * scale) + 16
   for (const tile of s.tiles || []) {
     if (
       tile.ox > s.p.x + size ||
@@ -108,36 +153,47 @@ function localMap(c, s, X, Z, scale, full) {
         c.fill('evenodd')
       }
     }
-    if (full) {
-      c.fillStyle = '#2c4155'
-      c.beginPath()
-      for (const b of tile.buildings)
-        for (const ring of b.polygon) {
-          path(c, ring, X, Z)
-          c.closePath()
-        }
-      c.fill('evenodd')
+    const { roads, blocks } = tileTraces(tile)
+    c.save()
+    c.translate(X(tile.ox), Z(tile.oz))
+    c.scale(scale, scale)
+    c.fillStyle = '#253e54'
+    c.fill(blocks, 'evenodd')
+    c.strokeStyle = '#355168'
+    c.lineWidth = 0.75 / scale
+    c.stroke(blocks)
+    c.lineJoin = c.lineCap = 'round'
+    for (let i = 0; i < roads.length; i++) {
+      const width = i ? Math.max(2.4 / scale, 8) : Math.max(1.2 / scale, 4)
+      c.strokeStyle = ink
+      c.lineWidth = width + 1.5 / scale
+      c.stroke(roads[i])
+      c.strokeStyle = i ? '#97b5bd' : '#536e83'
+      c.lineWidth = width
+      c.stroke(roads[i])
     }
-    for (const major of [false, true]) {
-      c.beginPath()
-      c.lineWidth = major ? Math.max(2.3, scale * 8) : Math.max(1, scale * 4)
-      c.strokeStyle = major ? '#8097a3' : '#455d6b'
-      for (const road of tile.roads) if (road.width >= 9 === major) path(c, road.pts, X, Z)
-      c.stroke()
-    }
+    c.restore()
   }
+  const labels = []
   for (const [i, [name, , x, z]] of data.towns.entries()) {
     if (Math.abs(x - s.p.x) > size || Math.abs(z - s.p.z) > size) continue
     const col = s.save.visits.includes(i) ? mint : cream
-    spot(c, X(x), Z(z), full ? 6 : 3, col)
-    if (full) caption(c, X(x), Z(z) - 10, name, col, 20)
+    spot(c, X(x), Z(z), full ? 8 : 4, ink)
+    spot(c, X(x), Z(z), full ? 5.5 : 2.5, col)
+    if (!full || Math.abs(X(x)) > w / 2 || Math.abs(Z(z)) > w / 2) continue
+    const u = clamp(X(x), 119 - w / 2, w / 2 - 119)
+    const v = Z(z) < 40 - w / 2 ? Z(z) + 32 : Z(z) - 14
+    if (labels.some(([a, b]) => Math.abs(a - u) < 225 && Math.abs(b - v) < 27)) continue
+    labels.push([u, v])
+    caption(c, u, v, name, col, 22, 224)
   }
 }
-export function drawSurvey(c, s, x, y, w, full = false) {
+export function drawSurvey(c, s, x, y, w, full = false, preview = null) {
   const { p } = s,
-    goal = s.pin || s.target,
+    goal = preview || s.pin || s.target,
+    route = !preview && s.run,
     r = w / 2
-  const span = s.metro ? (full ? 650 : s.flying ? 460 : s.car ? 240 : 142) : full ? 210 : 92
+  const span = s.metro ? (full ? 650 : s.flying ? 620 : s.car ? 355 : 182) : full ? 210 : 92
   const scale = w / span,
     cx = full && s.ridge ? 0 : p.x,
     cz = full && s.ridge ? 0 : p.z
@@ -150,26 +206,37 @@ export function drawSurvey(c, s, x, y, w, full = false) {
   else c.arc(0, 0, r, 0, Math.PI * 2)
   c.fillStyle = ink
   c.fill()
-  c.strokeStyle = cream
-  c.lineWidth = 3
-  c.stroke()
+  if (full) {
+    c.strokeStyle = '#8caead'
+    c.lineWidth = 3
+    c.stroke()
+  }
   c.clip()
   if (!full) c.rotate(-s.view)
-  if (s.metro) localMap(c, s, X, Z, scale, full)
+  if (s.metro) localMap(c, s, X, Z, scale, full, w)
   else trailMap(c, s, X, Z, full, w)
   if (goal) {
     c.beginPath()
-    c.strokeStyle = gold
-    c.lineWidth = full ? 4 : 2
-    c.setLineDash(full ? [8, 9] : [4, 5])
+    c.lineJoin = c.lineCap = 'round'
+    if (!route) c.setLineDash(full ? [8, 9] : [3, 5])
     c.moveTo(X(p.x), Z(p.z))
     c.lineTo(X(goal.x), Z(goal.z))
-    if (s.run) for (const stop of s.run.gates.slice(s.run.index + 1)) c.lineTo(X(stop.x), Z(stop.z))
+    if (route) for (const stop of route.gates.slice(route.index + 1)) c.lineTo(X(stop.x), Z(stop.z))
+    c.lineWidth = full ? 9 : 4
+    c.strokeStyle = ink
+    c.stroke()
+    c.lineWidth = full ? 5 : 2.5
+    c.strokeStyle = gold
     c.stroke()
     c.setLineDash([])
-    spot(c, X(goal.x), Z(goal.z), full ? 12 : 5, gold)
+    const ratio = full ? 1 : Math.min(1, (r - 9) / Math.max(1, dist(p, goal) * scale))
+    const u = X(goal.x) * ratio,
+      v = Z(goal.z) * ratio
+    spot(c, u, v, full ? 15 : 6.5, ink)
+    spot(c, u, v, full ? 12 : 5, gold)
+    spot(c, u, v, full ? 6 : 2, ink)
   }
-  rider(c, X(p.x), Z(p.z), p.yaw, full ? 1.75 : 0.84)
+  rider(c, X(p.x), Z(p.z), p.yaw, full ? 1.65 : clamp(w / 140, 0.71, 1))
   if (full) caption(c, r - 25, -r + 33, 'N', cream, 25)
   c.restore()
 }
@@ -195,10 +262,20 @@ function regionalChart(c, s, county, selected) {
     Z = (v) => ((v - z) * 660) / w
   c.fillStyle = sea
   c.fillRect(0, 0, 660, 660)
+  c.beginPath()
+  for (let i = 30; i < 660; i += 50) {
+    c.moveTo(i, 0)
+    c.lineTo(i, 660)
+    c.moveTo(0, i)
+    c.lineTo(660, i)
+  }
+  c.strokeStyle = '#9fccea1a'
+  c.lineWidth = 1
+  c.stroke()
   c.lineWidth = 2
   for (const [id, [, , rings]] of Object.entries(data.counties)) {
-    c.fillStyle = id === selected?.county ? '#366d68' : id === s.county ? '#294f60' : '#1e3d51'
-    c.strokeStyle = '#8db6b7'
+    c.fillStyle = id === selected?.county ? '#226c69' : id === s.county ? '#294f60' : '#1b394c'
+    c.strokeStyle = '#83a9b0'
     c.beginPath()
     for (const a of rings) {
       path(c, a, X, Z)
@@ -210,7 +287,8 @@ function regionalChart(c, s, county, selected) {
   for (const [i, [, id, u, v]] of data.towns.entries()) {
     if (county && county !== id) continue
     const visited = s.save.visits.includes(i)
-    spot(c, X(u), Z(v), county ? 4.6 : 2.4, visited ? mint : '#dfd9afab')
+    if (visited) spot(c, X(u), Z(v), county ? 8 : 6, ink)
+    spot(c, X(u), Z(v), visited ? (county ? 6 : 4) : county ? 4.6 : 2.4, visited ? mint : '#e8e0c4ac')
   }
   if (s.courier) {
     c.beginPath()
@@ -224,22 +302,21 @@ function regionalChart(c, s, county, selected) {
   if (selected) {
     const a = X(selected.x),
       b = Z(selected.z)
-    spot(c, a, b, 12, ink)
-    spot(c, a, b, 8, gold)
-    caption(c, Math.min(507, Math.max(153, a)), b < 50 ? b + 38 : b - 20, selected.name, gold, 26)
+    spot(c, a, b, 17, ink)
+    spot(c, a, b, 13, gold)
+    spot(c, a, b, 6, ink)
+    caption(c, clamp(a, 201, 459), b < 65 ? b + 50 : b - 25, selected.name, gold, 30, 388)
   }
-  caption(c, 630, 36, 'N', mint, 24)
-  caption(c, 65, 638, Math.round(w / 5000) + ' km', cream, 20)
+  caption(c, 630, 36, 'N', mint, 27)
+  caption(c, 78, 634, Math.round(w / 5000) + ' km', cream, 24)
   c.fillStyle = cream
   c.fillRect(20, 645, 132, 3)
 }
 export function surveyBody(s, btn, row, primary) {
   if (s.ridge)
     return (
-      '<canvas id="map" width="660" height="660"></canvas>' +
-      (s.roam
-        ? '<p class="tiny">The gold ring leads to the next signal. Hold jump to glide downhill. Mint signals are complete.</p>'
-        : '') +
+      '<canvas id="map" class="ridge-chart" width="660" height="660" aria-label="Trail map with the next signal marked in gold"></canvas>' +
+      (s.roam ? '<p class="tiny">Gold marks your next signal. Mint marks completed stops.</p>' : '') +
       primary('resume', 'Back to play') +
       (s.roam ? row('metro', 'Explore Philly', 'City Hall') : '')
     )
@@ -249,23 +326,23 @@ export function surveyBody(s, btn, row, primary) {
     '<a target="_blank" rel="noopener noreferrer" href="' + href + '">' + label + '</a>'
   return (
     '<div class="survey"><div class="geo-controls">' +
-    '<div class="geo-nav">' +
-    btn('resume', 'Back to play', 'geo-main') +
+    '<div class="geo-nav geo-modes">' +
+    btn('resume', 'Resume', 'geo-side') +
     btn('circuit', s.courier ? 'End circuit' : 'Start circuit', 'geo-side') +
-    '</div>' +
     btn(
       'race',
-      s.run ? 'End street run' : 'Street run · ' + s.save.countyWins.length + ' / 11 county golds',
+      s.run ? 'End street run' : 'Street run <small>' + s.save.countyWins.length + '/11 golds</small>',
       'street-run',
     ) +
-    '<p id="where"></p><input id="searchTown" type="search" enterkeyhint="go" autocomplete="off" aria-label="Search locations or coordinates" placeholder="Place or latitude, longitude"/>' +
-    '<select id="county" aria-label="County"></select><select id="destination" aria-label="Destination"></select>' +
-    '<div class="geo-nav">' +
+    '</div>' +
+    '<p id="where"></p><input id="searchTown" type="search" enterkeyhint="go" autocomplete="off" aria-label="Search locations or coordinates" placeholder="Search places or coordinates"/>' +
+    '<div class="geo-list"><select id="county" aria-label="County"></select><select id="destination" aria-label="Destination"></select></div>' +
+    '<div class="geo-nav geo-travel">' +
     btn('travel', 'Travel here', 'geo-main') +
     btn('waypoint', s.pin ? 'Replace pin' : 'Set pin', 'geo-side') +
+    (s.pin ? btn('unpin', 'Clear pin', 'geo-cancel') : '') +
     '</div>' +
-    (s.pin ? btn('unpin', 'Clear waypoint', 'geo-cancel') : '') +
-    '<p class="tiny" id="geo-summary"></p></div><div class="chart">' +
+    '<p class="tiny" role="status" id="geo-summary"></p></div><div class="chart">' +
     '<canvas width="660" height="660" id="map" aria-label="Region map. Tap a point to select the nearest destination."></canvas>' +
     '<div class="geo-nav">' +
     btn('detail', 'Street map', 'geo-side') +
@@ -301,7 +378,7 @@ export function connectSurvey(s) {
   const add = (select, label, value) => select.add(new Option(label, value))
   add(filter, 'All 11 counties', '')
   for (const id of countyIds) add(filter, countyLabel(id), id)
-  const last = s.pin || nearestPlace(s.p)
+  const last = s.pin?.name ? s.pin : nearestPlace(s.p)
   let selected = last,
     street = false
   get('where').textContent = (s.street || 'On the road') + ' · ' + countyLabel(s.county)
@@ -314,6 +391,7 @@ export function connectSurvey(s) {
       selected?.index != null
         ? dist(selected, { x: data.towns[selected.index][5], z: data.towns[selected.index][6] })
         : 0
+    list.disabled = !selected
     get('geo-summary').textContent = !selected
       ? 'No match. Try a town, landmark or coordinates inside the region.'
       : (km < 1 ? Math.round(km * 1000) + ' m' : km.toFixed(1) + ' km') +
@@ -321,13 +399,19 @@ export function connectSurvey(s) {
         countyLabel(selected.county) +
         (walk > 100 ? ' · Arrive ' + Math.round(walk) + ' m from the map point' : '') +
         (s.courier || s.run
-          ? ' · Travel ends the current route.'
+          ? ' · Travel or a new pin ends this route.'
           : ' · Visit three stops on a circuit to earn cash.')
     if (street) {
       c.clearRect(0, 0, 660, 660)
-      drawSurvey(c, s, 330, 330, 660, true)
+      drawSurvey(c, s, 330, 330, 660, true, selected?.name === 'Street pin' ? selected : null)
     } else regionalChart(c, s, filter.value, selected)
     detail.textContent = street ? 'Region map' : 'Street map'
+    canvas.setAttribute(
+      'aria-label',
+      street
+        ? 'Street map. Tap to select a point on the street.'
+        : 'Region map. Tap a point to select the nearest destination.',
+    )
   }
   const refresh = (desired) => {
     const q = search.value.trim().toLowerCase()
@@ -335,6 +419,7 @@ export function connectSurvey(s) {
     list.replaceChildren()
     selected = null
     if (coord) {
+      filter.value = ''
       const pt = local(+coord[1], +coord[2]),
         county = countyAt(pt)
       if (county) {
@@ -384,14 +469,22 @@ export function connectSurvey(s) {
     if (street) {
       const point = { x: s.p.x + (a - 0.5) * 650, z: s.p.z + (b - 0.5) * 650 }
       selected = { ...point, name: 'Street pin', county: countyAt(point) || s.county }
+      search.value = ''
+      filter.value = ''
       list.replaceChildren()
       add(list, 'Street pin', 'point')
     } else {
       const [x, z, w] = extent(filter.value)
-      const near = nearestPlace({ x: x + a * w, z: z + b * w })
+      const hit = { x: x + a * w, z: z + b * w }
+      const near = filter.value
+        ? data.towns
+            .map((_, i) => town(i))
+            .filter((t) => t.county === filter.value)
+            .reduce((a, b) => (dist(a, hit) <= dist(b, hit) ? a : b))
+        : nearestPlace(hit)
       filter.value = near.county
       search.value = ''
-      refresh(near.index)
+      return refresh(near.index)
     }
     show()
   }
@@ -402,5 +495,10 @@ export function connectSurvey(s) {
       document.querySelector('[data-do="travel"]').click()
     }
   }
-  refresh(last.index)
+  if (last.index != null) refresh(last.index)
+  else {
+    add(list, last.name, 'point')
+    street = dist(s.p, last) < 320
+    show()
+  }
 }

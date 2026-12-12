@@ -11,17 +11,49 @@ async function model(id) {
     return file.subarray(end + 8 + byteOffset, end + 8 + byteOffset + byteLength)
   }
   const bytes = (i) => chunk(g.accessors[i].bufferView)
+  function moves(i) {
+    // Empty morph channels are valid glTF. A sparse channel carries only its changed vertices.
+    const a = g.accessors[i]
+    if (a.sparse) {
+      assert.ok(a.sparse.count > 0 && a.sparse.count <= a.count)
+      assert.ok(chunk(a.sparse.indices.bufferView).length >= a.sparse.count)
+      const values = chunk(a.sparse.values.bufferView)
+      assert.equal(values.length, a.sparse.count * 12)
+      return values.some((v) => v !== 0)
+    }
+    return a.bufferView != null && bytes(i).some((v) => v !== 0)
+  }
   const prim = g.meshes[g.nodes.find((n) => n.mesh === 0).mesh].primitives[0]
   const texture = g.materials[prim.material].pbrMetallicRoughness.baseColorTexture.index
-  return { g, bytes, prim, suit: chunk(g.images[g.textures[texture].source].bufferView) }
+  return { g, bytes, moves, prim, suit: chunk(g.images[g.textures[texture].source].bufferView) }
 }
 
-test('Dillon and Sean share the same detailed suit and rig, with independently modeled heads', async () => {
+test('Dillon has a dedicated field kit, expressive face and unique geometry on the shared movement rig', async () => {
   const [d, s, m] = await Promise.all(['dillon', 'sean', 'mac'].map(model))
-  assert.deepEqual(d.prim, s.prim)
-  assert.ok(d.suit.equals(s.suit))
-  for (const i of [s.prim.indices, ...Object.values(s.prim.attributes)])
-    assert.ok(d.bytes(i).equals(s.bytes(i)))
+  const [kit, head] = d.g.meshes
+  assert.notDeepEqual(d.prim, s.prim)
+  assert.ok(!d.suit.equals(s.suit))
+  assert.ok(!d.bytes(d.prim.attributes.POSITION).equals(s.bytes(s.prim.attributes.POSITION)))
+  assert.ok(kit.primitives.length >= 4)
+  assert.deepEqual(kit.extras.targetNames, ['Fist'])
+  assert.deepEqual(head.extras.targetNames, ['Smile', 'Focus', 'Blink'])
+  for (const [mesh, n] of [
+    [kit, 1],
+    [head, 3],
+  ]) {
+    const active = new Set()
+    for (const prim of mesh.primitives) {
+      assert.equal(prim.targets.length, n)
+      for (const [index, target] of prim.targets.entries()) {
+        const delta = target.POSITION
+        assert.equal(d.g.accessors[delta].count, d.g.accessors[prim.attributes.POSITION].count)
+        if (d.moves(delta)) active.add(index)
+      }
+    }
+    assert.equal(active.size, n)
+  }
+  assert.ok(d.g.materials.some((m) => /leather/i.test(m.name)))
+  assert.ok(d.g.images.every((i) => i.bufferView != null && !i.uri))
   assert.deepEqual(d.g.skins[0].joints, s.g.skins[0].joints)
   assert.equal(s.g.skins[0].joints.length, 24)
   for (const i of s.g.skins[0].joints) assert.deepEqual(d.g.nodes[i], s.g.nodes[i])

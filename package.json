@@ -1,6 +1,6 @@
 {
   "name": "agency-wars",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "type": "module",
   "private": true,
   "scripts": {
@@ -9,7 +9,8 @@
     "replay": "node test/driver.js"
   },
   "devDependencies": {
-    "three": "0.185.1",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "meshoptimizer": "1.1.1",
+    "three": "0.185.1"
   }
 }

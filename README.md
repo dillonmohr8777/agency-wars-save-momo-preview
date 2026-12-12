@@ -1,12 +1,41 @@
 # Agency Wars · Save Momo
 
-A driving and street adventure with a fictional story and a separate, geographically mapped Philadelphia region. Help the shop owners of Brickside resist Crownline, then play both sides of Momo’s escape.
+[Play Agency Wars](https://dillonmohr8777.github.io/agency-wars-save-momo-preview/)
 
-[Play the browser game](https://dillonmohr8777.github.io/agency-wars-save-momo-preview/)
+Choose **Open World** to take back the airwaves, **Fight Night** for the championship, or **Start Story** for Momo’s original rescue. Your current browser keeps three local save slots. Open Options, then Save slots to export a backup or import it into an empty slot.
 
-## Playing
+## The Last Frequency
 
-Start Story opens on Skyline Trail. Free Ride opens the fictional city and Side Jobs offers eight events in each of five districts. Options has three local save slots, JSON backup and import into an empty slot. A save belongs to the current browser and origin. New campaign saves use their own key and leave the older preview’s saves untouched.
+[Start in Brickside](https://dillonmohr8777.github.io/agency-wars-save-momo-preview/#world). Walk up the right sidewalk to Iris outside Common Thread Print. Press E, tap the action prompt, or use LB. The street relay stands a few doors north. Turn all three pointers up. Each dial also drives its neighboring gears. A green light means that pointer is aligned.
+
+Five chapters connect Brickside, Old Kettle, Southside, the Quarterly and the Dockyard. The businesses, radio stations and people you back change what’s for sale, where the night shift stays open and who can take control of the final broadcast. After any ending, you can return to the street. Completing either story or winning the championship unlocks the night skyline on the title screen. Choose Sunset or After dark in Options.
+
+- **Find a route.** Press M or tap the map. The city log tracks recordings, shops, skill points and reputation. Travel & tunnels links discovered stops and the next chapter. Use Pause to return from Philadelphia, Skyline Trail or an expedition.
+- **Pick up work.** At a shop, open Market & workshop to make a delivery, trade materials, craft equipment or buy a business. Collect from your till. Power, shortages, rival deliveries, local influence and block ownership affect trade during active play.
+- **Change perspective.** Press G or Y on foot to tag Momo. Hold jump to fly, then land to recharge. Pulse to scan for hidden tapes and salvage. A crafted kite lets a founder glide. Use a powered relay to try an air-mail route or race the clock.
+- **Go underground.** Use the transit menu to explore three radio tunnels. Reproduce a signal, push a battery with a pulse or trigger echoes before they fade. A stunned listener can be retuned to help find a reel.
+- **Meet the couriers.** Rook, Echo and Prism have their own routes and jobs. Stay on foot to finish a run. Walk into a rival’s red circle to contest the block.
+- **Build a following.** A local ally, ten reputation points or the complete tape archive gives a faction a shot at the final broadcast. The city keeps your choice after the credits.
+
+## Fight Night
+
+[Choose a fighter](https://dillonmohr8777.github.io/agency-wars-save-momo-preview/#fight) or [go straight into the first round](https://dillonmohr8777.github.io/agency-wars-save-momo-preview/#arena). The six-round circuit visits The El, Pier Four and The Crown. Practice gives you a sparring partner. Survival carries your remaining health with a small recovery between waves. First-time wins pay into your slot without moving the rescue checkpoint.
+
+| Move | Keyboard | Xbox layout |
+| --- | --- | --- |
+| Jab, cross, hook, roundhouse | Hold J | Hold X |
+| Launcher | J, J, K | X, X, Y |
+| Follow up and drop | J, K while the rival is airborne | X, Y |
+| Guard and counter | Tap L just before impact, then J | RB, X |
+| Dash strike | X, J | B, X |
+| Jump a sweep | Space | A |
+| Momo overdrive | F at full Hype | RT |
+
+Aim with a movement direction. Watch the timing cue above your controls. A heavy hit breaks a guard. Rivals can break a long string, so be ready to slip or parry. A perfect defense opens a reversal. Touch controls show the same actions by name.
+
+## Original rescue campaign
+
+Start Story opens on Skyline Trail. Free Ride opens the fictional city. Side Jobs offers eight events in each of five districts. The new adventures share a wallet and equipment with the original story. Existing local checkpoints and chapter replays still work.
 
 | Action | Keyboard | Standard Xbox layout |
 | --- | --- | --- |
@@ -50,7 +79,7 @@ The Three.js renderer loads a neighborhood of 512 m cells around the player from
 
 ## Build
 
-Use Node 22 or newer and Git LFS for the art. The game uses WebGL 2 and Web Audio. If a checkout still contains LFS pointers, the tests and build resolve the media using Git LFS or the immutable public art revision and check the object hashes. A modern browser with WebGL 2 and gzip DecompressionStream support is needed for the region.
+Use Node 22 or newer and Git LFS for the art. The game uses WebGL 2 and Web Audio. The build checks the map cell hashes and verifies every encoded model against the original geometry, animation and texture bytes. Use Git LFS to get the current character revision. A modern browser with WebGL 2 and gzip DecompressionStream support is needed for the region.
 
 ```sh
 git lfs pull
@@ -60,7 +89,7 @@ npm run build
 python3 -m http.server 54837 --bind 127.0.0.1 --directory dist
 ```
 
-Open [the local build](http://127.0.0.1:54837/). Serve the contents of dist over HTTP. The game loads assets relative to its own directory. The static package contains the decoded models, illustrations, fonts and Three.js, and makes no requests to a game server. The manifest lists SHA-256 digests for the release files.
+Open [the local build](http://127.0.0.1:54837/). Serve the contents of dist over HTTP. The game loads assets relative to its own directory. The static package contains the decoded models, illustrations, fonts and Three.js, and makes no requests to a game server. New browsers load the verified meshopt copies from stream. The original model URLs remain usable by older cached loaders. The manifest lists SHA-256 digests for the release files.
 
 ## Pacing and tests
 
@@ -70,17 +99,17 @@ The four acts contain 44 authored chapters with 273 stages. Forty optional two-s
 
 The local tests also verify all 170 compressed map files, 614 road arrivals, 615 driving routes and a three-stop flight. The automated route driver uses steering, gas, brake and normal game collision rules.
 
-The cast uses the original game rig. See [vehicle and environment credits](assets/VEHICLES.txt) for the licensed models, materials and lighting. The chapter illustrations and title art use its Momo design. See the font licenses in assets/fonts and the Three.js license in vendor.
+The cast uses the original game rig. See [vehicle and environment credits](assets/VEHICLES.txt) for the licensed models, materials and lighting. The opening features the playable Momo rig over an original Philadelphia skyline. The game loads cinematic shots on demand and uses still images when motion is reduced. See the font licenses in assets/fonts and the Three.js license in vendor.
 
 ## Crew view
 
 Use [View crew](https://dillonmohr8777.github.io/agency-wars-save-momo-preview/#crew) at the harbor or press V. Drag to rotate the cast. Pick Mac, Dillon or Sean, use Close up to inspect the face and cycle through the shared animations. Select a founder for the campaign, or return to an ongoing game. The [Dillon portrait](https://dillonmohr8777.github.io/agency-wars-save-momo-preview/#dillon) opens directly.
 
-Mac and [Sean](https://dillonmohr8777.github.io/agency-wars-save-momo-preview/#sean) use reconstructed collar joins with skin weights and shading through the jaw and neck. All three founders have reweighted hands and sleeves. Dillon has a new head mesh built from the supplied front, profile, three-quarter and back references, plus a new neck, ears, eye highlights and a chestnut curl groom. The character shares Sean’s suit, body, 24-joint armature and source clips. The head is a modeled interpretation. Source photographs and private Blender work files are excluded from the public game. The harbor, bridge, water shaders and road lighting are specific to this edition.
+Mac and [Sean](https://dillonmohr8777.github.io/agency-wars-save-momo-preview/#sean) use reconstructed collar joins with skin weights and shading through the jaw and neck. All three founders have reweighted hands and sleeves. Dillon has a new head mesh built from the supplied front, profile, three-quarter and back references, plus a new neck, ears, eye highlights and a chestnut curl groom. Dillon has his own skinned jacket, shirt, hands, trousers and sneakers. His 24-joint skeleton preserves the original clips. Four additional facial and hand controls manage focus, blinking, smiles and closed fists. Source photographs and private Blender work files are excluded from the public game. The harbor, bridge, water shaders and road lighting are specific to this edition.
 
 ## Replays
 
-Chapters lets you revisit completed missions and watch the unlocked scenes again. Replays keep improved stage medals while protecting cash, difficulty, story progress and the main checkpoint. Auto continue can be paused at each stage or turned off in Options. The original save format accepts older slots.
+Chapters lets you revisit completed missions and watch the unlocked scenes again. Replays keep improved stage medals while protecting cash, difficulty, story progress and the main checkpoint. Auto continue can be paused at each stage or turned off in Options. The original save format accepts older slots. Story, exploration and championship progress can coexist in a single slot.
 
 ## Momo flight deck
 

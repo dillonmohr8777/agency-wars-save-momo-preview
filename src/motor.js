@@ -1,8 +1,11 @@
+import { tyreSpray } from './auto-spray.js'
+import { chassis, coachwork, wheelWells, attachWheels } from './auto-coachwork.js'
+import { createStudio } from './auto-studio.js'
 import * as T from '../vendor/three.js'
 import { clamp } from './city.js'
 import { bloomTexture } from './harbor.js'
 
-import { fleet, finishes } from './fleet.js'
+import { fleet, finishes, models } from './fleet.js'
 export { fleet, finishes }
 export const traffic = ['sedan', 'muscle', 'pickup', 'utility', 'sedan', 'clubsport', 'van']
 const carbon = new T.MeshStandardMaterial({ color: 0x171b21, metalness: 0.51, roughness: 0.34 })
@@ -10,21 +13,23 @@ const silver = new T.MeshStandardMaterial({ color: 0xb5c5d1, metalness: 0.87, ro
 const black = new T.MeshStandardMaterial({ color: 0x06080c, metalness: 0.14, roughness: 0.67 })
 const white = new T.MeshBasicMaterial({ color: 0xffedd8 })
 const red = new T.MeshBasicMaterial({ color: 0xe81224 })
-const ax = new T.Vector3(1, 0, 0)
 const kit = new Map()
 const shadowMap = (() => {
   const c = document.createElement('canvas')
   c.width = 192
   c.height = 384
   const ctx = c.getContext('2d')
-  ctx.filter = 'blur(10px)'
-  ctx.fillStyle = 'black'
-  ctx.beginPath()
-  ctx.roundRect(22, 25, 148, 334, 46)
-  ctx.fill()
-  ctx.filter = 'blur(3px)'
-  ctx.fillStyle = 'rgba(0,0,0,.76)'
-  ctx.fillRect(36, 42, 120, 298)
+  // The analytic penumbra also works on WebKit without canvas blur filters.
+  const mask = ctx.createImageData(c.width, c.height)
+  for (let y = 0; y < c.height; y++) {
+    for (let x = 0; x < c.width; x++) {
+      const dx = Math.max(0, Math.abs(x - 96) - 25)
+      const dz = Math.max(0, Math.abs(y - 192) - 112)
+      const t = clamp((Math.hypot(dx, dz) - 22) / 48, 0, 1)
+      mask.data[(y * c.width + x) * 4 + 3] = Math.round(248 * (1 - t * t * (3 - 2 * t)))
+    }
+  }
+  ctx.putImageData(mask, 0, 0)
   return new T.CanvasTexture(c)
 })()
 const shade = new T.MeshBasicMaterial({
@@ -104,6 +109,7 @@ function projection(root, mat, x, y, z, w, h) {
   m.position.set(x, y, z)
   m.scale.set(w, h, 1)
   root.add(m)
+  return m
 }
 function trimFor(model) {
   if (kit.has(model)) return kit.get(model)
@@ -187,9 +193,19 @@ function trimFor(model) {
       }
       for (let j = 0; j < 3; j++)
         bar(carbon, side * (0.149 + 0.113 * j), 0.18, -2.144, 0.028, 0.122, 0.373, 0.13)
-      bar(carbon, side * 0.979, 0.197, 0.014, 0.056, 0.064, 2.16)
-      bar(silver, side * 1.007, 0.212, 0.014, 0.012, 0.014, 2.12)
-      bar(black, side * 0.506, 0.192, 2.139, 0.81, 0.048, 0.148, 0, side * 0.212)
+      bar(carbon, side * 0.91, 0.174, -0.154, 0.136, 0.052, 1.95)
+      bar(silver, side * 0.98, 0.19, -0.154, 0.005, 0.008, 1.87)
+      light(
+        carbon,
+        [
+          [0, 0.154, 2.263],
+          [0.39 * side, 0.15, 2.235],
+          [0.63 * side, 0.144, 2.135],
+          [0.76 * side, 0.149, 2.05],
+          [0.876 * side, 0.158, 1.854],
+        ],
+        0.024,
+      )
     }
     light(
       carbon,
@@ -210,12 +226,22 @@ function trimFor(model) {
     const [height, z, span, c] = {
       clubsport: [0.486, -2.28, 0.634, 0.807],
       muscle: [0.49, -2.326, 0.665, 0.857],
-      utility: [0.824, -2.401, 0.79, 1.038],
+      utility: [0.91, -2.364, 0.78, 1.064],
       sedan: [0.523, -2.472, 0.617, 0.871],
-      van: [0.55, -2.635, 0.79, 0.859],
-      pickup: [0.927, -2.602, 0.79, 1.035],
+      van: [0.545, -2.627, 0.8, 1.035],
+      pickup: [0.898, -2.606, 0.783, 1.117],
     }[model]
     bar(black, 0, height, z + 0.049, 0.44, 0.184, 0.132)
+    const [badgeHeight, badgeZ] = {
+      clubsport: [0.66, -2.271],
+      muscle: [0.707, -2.362],
+      utility: [1.17, -2.391],
+      pickup: [1.12, -2.617],
+      sedan: [0.87, -2.337],
+      van: [1.31, -2.588],
+    }[model]
+    const name = models[fleet.indexOf(model)].toUpperCase().split('').join(' ')
+    projection(root, textPlate(name, true), 0, badgeHeight, badgeZ, 0.42, 0.046).name = 'Badge'
     projection(
       root,
       textPlate(model === 'van' ? 'MOVE 360' : 'AW ' + (300 + fleet.indexOf(model) * 73)),
@@ -227,13 +253,55 @@ function trimFor(model) {
     )
     for (const side of [-1, 1]) {
       const tall = ['utility', 'van', 'pickup'].includes(model)
+      const [level, near, mid, far] = {
+        clubsport: [0.591, 2.08, 2.028, 1.88],
+        muscle: [0.733, 2.157, 2.169, 2.126],
+        utility: [0.998, 2.356, 2.321, 2.208],
+        pickup: [1.176, 2.583, 2.548, 2.466],
+        sedan: [0.73, 2.34, 2.271, 2.126],
+        van: [0.929, 2.53, 2.5, 2.379],
+      }[model]
+      const running = [
+        [side * 0.5, level, near],
+        [side * 0.616, level, mid],
+        [side * 0.78, level + 0.019, far],
+      ]
+      if (model === 'muscle') {
+        for (const [x, z] of [
+          [0.57, 2.168],
+          [0.732, 2.142],
+        ]) {
+          add(new T.CylinderGeometry(0.064, 0.065, 0.086, 20), black, x * side, 0.702, z - 0.023, Math.PI / 2)
+          pipe(white, x * side, 0.702, z + 0.023, 0.045, 0.009)
+        }
+      } else {
+        light(black, running, 0.028)
+        light(
+          white,
+          running.map(([x, y, z]) => [x, y + 0.011, z + 0.022]),
+          0.011,
+        )
+      }
+      if (!tall) {
+        const depth = { clubsport: -2.158, muscle: -2.235, sedan: -2.345 }[model]
+        add(
+          new T.CylinderGeometry(0.064, 0.072, 0.19, 24),
+          silver,
+          0.58 * side,
+          0.319,
+          depth + 0.03,
+          Math.PI / 2,
+        )
+        pipe(silver, 0.58 * side, 0.319, depth - 0.068, 0.07, 0.009)
+        add(new T.CircleGeometry(0.063, 24), black, 0.58 * side, 0.319, depth - 0.07, 0, Math.PI)
+      }
       if (tall) {
-        const depth = { utility: -2.246, van: -2.567, pickup: -2.6 }[model]
+        const depth = { utility: -2.29, van: -2.563, pickup: -2.6 }[model]
         bar(black, span * side, c, depth + 0.048, 0.108, 0.352, 0.154, 0, -side * 0.32)
         bar(red, span * side, c, depth - 0.033, 0.072, 0.298, 0.027, 0, -side * 0.32)
         bar(white, span * side, c - 0.085, depth - 0.047, 0.072, 0.022, 0.009, 0, -side * 0.32)
       } else {
-        const z0 = { clubsport: -2.122, muscle: -2.278, sedan: -2.309 }[model]
+        const z0 = { clubsport: -2.106, muscle: -2.242, sedan: -2.294 }[model]
         const rake = { clubsport: 0.322, muscle: 0.131, sedan: 0.54 }[model]
         const strip = [-1, -0.52, 0, 0.5, 1].map((q) => [
           side * (span + q * 0.149),
@@ -271,7 +339,6 @@ const groundMesh = (mat, x, z, width, length) => {
   m.scale.set(width, length, 1)
   return m
 }
-const colorOf = (paint) => new T.Color(paint)
 function refinish(m, env) {
   m.envMap = env
   m.envMapIntensity = 1.04
@@ -290,40 +357,15 @@ function refinish(m, env) {
   if (m.name === 'Lacquer') {
     m.clearcoat = 1
     m.clearcoatRoughness = 0.105
-    m.roughness = 0.217
-    m.metalness = 0.74
-    m.envMapIntensity = 1.38
+    m.roughness = 0.201
+    m.metalness = 0.66
+    m.envMapIntensity = 1.54
   }
-  if (m.name === 'Alloy' || m.name === 'Polished') m.envMapIntensity = 1.6
+  if (m.name === 'Alloy' || m.name === 'Polished') m.envMapIntensity = 1.96
   if (m.name === 'Amber') m.emissiveIntensity = 0.08
   m.needsUpdate = true
 }
 
-function rollingTyres(m, meta) {
-  const wheels = { value: new T.Vector3(meta.wheels[0], meta.wheels[1], meta.radius) }
-  const motion = { value: new T.Vector2() }
-  m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { wheels, motion })
-    shader.vertexShader =
-      'uniform vec3 wheels; uniform vec2 motion;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `
-      #include <begin_vertex>
-      float front=step(0.,position.z);
-      vec3 hub=vec3(sign(position.x)*.82,wheels.z,mix(wheels.y,wheels.x,front));
-      vec3 q=position-hub;
-      float wheel=step(.55,abs(position.x))*(1.-smoothstep(wheels.z*.79,wheels.z*1.025,length(q.yz)));
-      float r=motion.x;
-      q.yz=mat2(cos(r),sin(r),-sin(r),cos(r))*q.yz;
-      r=motion.y*front;
-      q.xz=mat2(cos(r),-sin(r),sin(r),cos(r))*q.xz;
-      transformed=mix(position,hub+q,wheel);
-   `,
-      )
-  }
-  return motion
-}
 export function createVehicle(source, model, env, full = true) {
   const root = new T.Group(),
     suspension = new T.Group(),
@@ -339,15 +381,10 @@ export function createVehicle(source, model, env, full = true) {
     grade = new T.Group()
   root.add(grade)
   grade.add(suspension)
-  const info = shell.children[0].userData
+  const info = chassis(model, shell.children[0].userData)
   const length = info.length || 4.54,
     radius = info.radius || 0.394
   const span = info.width || 2.05
-  for (const m of [black, carbon, silver])
-    if (!m.envMap) {
-      m.envMap = env
-      m.needsUpdate = true
-    }
   for (const n of [...shell.children]) {
     const w = n.name.match(/^(Wheel|Brake)([0-3])$/)
     if (w) {
@@ -368,21 +405,28 @@ export function createVehicle(source, model, env, full = true) {
     o.castShadow = detail && m.name !== 'Glass'
     o.receiveShadow = true
     if (m.name === 'RearLight') lamps.push(m)
-    if (m.name === 'Lacquer') paint.push(m)
+    if (m.name === 'Lacquer') paint.push(m.color)
     if (!sports) {
-      if (info.wheels) shaders.push(rollingTyres(m, info))
-      m.envMapIntensity = 0.75
-      if (full || ['utility', 'van', 'muscle'].includes(model)) paint.push(m)
+      const finish = coachwork(m, model, info, detail)
+      if (detail) o.geometry = wheelWells(o.geometry, info)
+      else shaders.push(finish.motion)
+      if (model !== 'van') paint.push(finish.paint)
+      m.envMapIntensity = 1.06
     }
   })
+  if (detail && !sports) attachWheels(grade, model, info, env, axles, moving)
   const tail = new T.MeshBasicMaterial({ color: 0xff0823 })
-  if (detail || model !== 'vantage') {
-    const trim = trimFor(model).clone(true)
-    trim.traverse((o) => {
-      if (o.material === red) o.material = tail
-    })
-    suspension.add(trim)
-  }
+  const trim = trimFor(model).clone(true)
+  trim.traverse((o) => {
+    if (o.name === 'Badge') o.visible = detail
+    if (!detail) o.castShadow = false
+    if (o.material === red) o.material = tail
+    else if (o.material?.isMeshStandardMaterial) {
+      o.material = o.material.clone()
+      o.material.envMap = env
+    }
+  })
+  suspension.add(trim)
   grade.add(groundMesh(shade, 0, 0, span * 1.36, length * 1.2))
   for (const x of [-1, 1]) {
     if (detail) {
@@ -392,29 +436,37 @@ export function createVehicle(source, model, env, full = true) {
       const beam = groundMesh(cone.clone(), x * 0.61, length * 0.5 + 2.21, 2.58, 6.45)
       beam.name = 'BeamPool'
       grade.add(beam)
-      for (const z of info.wheels || [-1.61, 1.3]) grade.add(groundMesh(shade, x * span * 0.411, z, 0.46, 0.87))
+      for (const z of info.wheels || [-1.61, 1.3])
+        grade.add(groundMesh(shade, x * (info.track || 0.876), z, 0.46, 0.87))
     }
   }
+  // Urban daylight reflections wash out the paint under the night lamps.
+  // Store each material once, including the shared set of four wheel rims.
+  const reflections = new Map()
+  grade.traverse(({ material }) => {
+    if (material?.envMap) reflections.set(material, material.envMapIntensity)
+  })
+  let spray,
+    previousNight = false
   const beams = grade.children.filter((m) => m.name === 'BeamPool')
   let wheel = 0,
     steer = 0,
     roll = 0,
     pitch = 0,
     lastSpeed = 0,
+    rebound = 0,
+    transfer = 0,
     prior = null
   root.drive = (p, dt, paintHex, isPlayer, night, angleX = 0, angleZ = 0) => {
     const speed = p.speed || 0
-    if (paintHex !== prior) {
-      const color = colorOf(paintHex)
-      for (const m of paint) {
-        if (sports) m.color.copy(color)
-        else if (isPlayer && model !== 'van')
-          m.color
-            .copy(color)
-            .lerp(new T.Color(0xffffff), model === 'utility' || model === 'muscle' ? 0.19 : 0.47)
-        else if (!isPlayer && model === 'utility') m.color.copy(color).lerp(new T.Color(0xffffff), 0.34)
-        else m.color.setHex(0xffffff)
+    if (previousNight !== Boolean(night)) {
+      previousNight = Boolean(night)
+      for (const [m, intensity] of reflections) {
+        m.envMapIntensity = intensity * (night ? 0.29 : 1)
       }
+    }
+    if (paintHex !== prior) {
+      for (const coat of paint) coat.setHex(paintHex)
       prior = paintHex
     }
     const r = Math.min(1, dt * 11)
@@ -422,17 +474,31 @@ export function createVehicle(source, model, env, full = true) {
     lastSpeed = speed
     const brake = isPlayer && (p.braking || accel < -8 || p.drift)
     wheel = (wheel + (speed * dt) / radius) % (Math.PI * 2)
-    steer += ((p.steering || 0) * -0.44 - steer) * r
-    pitch += (clamp(-accel * 0.0022, -0.045, 0.046) - pitch) * r
-    roll += (steer * clamp(speed * 0.009, -0.115, 0.115) - roll) * r
+    steer += ((p.steering || 0) * (detail && !sports ? -0.29 : -0.44) - steer) * r
+    // Damped load transfer with the tyres fixed to the surface. Limit the
+    // integration step on slow frames so the springs cannot run away.
+    const interval = Math.min(0.06, dt)
+    const dive = clamp(-accel * 0.00152, -0.029, 0.033)
+    const lean = steer * clamp(speed * 0.006, -0.082, 0.082)
+    rebound += ((dive - pitch) * 186 - rebound * 21) * interval
+    transfer += ((lean - roll) * 155 - transfer * 18) * interval
+    pitch += rebound * interval
+    roll += transfer * interval
     for (const n of moving) n.rotation.x = wheel
     for (const n of axles) n.rotation.y = steer
-    for (const q of shaders) q.value.set(wheel, steer)
+    for (const q of shaders) q.value = wheel
     grade.rotation.set(angleX, 0, angleZ)
     suspension.rotation.set(pitch, 0, roll)
+    if (isPlayer && (spray || p.drift || ((night || brake) && Math.abs(speed) > 6))) {
+      spray ??= tyreSpray(root, info.track || 0.876, info.wheels?.[1] ?? -1.61)
+      spray(dt, p, night, brake, grade)
+    }
     for (const l of lamps) l.emissiveIntensity = brake ? 4.4 : 1.48
-    tail.color.setHex(brake ? 0xff7349 : 0xff0b24)
-    for (const h of haze) h.material.opacity = brake ? 0.96 : night ? 0.33 : 0.07
+    tail.color.setHex(brake ? 0xff5341 : 0xe5071b)
+    for (const h of haze) {
+      h.material.color.setHex(p.nitro ? 0x308eff : 0xff2204)
+      h.material.opacity = brake ? 0.94 : p.nitro ? 0.68 : night ? 0.31 : 0.052
+    }
     for (const b of beams) b.material.opacity = night ? 0.58 : 0.041
   }
   root.name = model
@@ -457,7 +523,7 @@ export class Fleet {
     const group = this.pool.get(key)
     let car = group.children[group.used++]
     if (!car) {
-      car = createVehicle(this.models.get(model).value, model, this.env, player)
+      car = createVehicle(this.models.get(model).value, model, this.env, Boolean(player))
       this.scene.add(car)
       group.children.push(car)
     }
@@ -470,114 +536,38 @@ export class Fleet {
 }
 
 export class Showroom {
-  constructor(models, env) {
-    const c = (this.camera = new T.PerspectiveCamera(34, 1, 0.07, 100))
+  constructor(models) {
+    this.camera = new T.PerspectiveCamera(34, 1, 0.07, 100)
     const sc = (this.scene = new T.Scene())
-    sc.background = new T.Color(0x0d1821)
-    sc.fog = new T.FogExp2(0x0c171e, 0.061)
-    const pad = new T.Mesh(
-      new T.PlaneGeometry(80, 80),
-      new T.MeshStandardMaterial({
-        color: 0x35424d,
-        envMap: env,
-        envMapIntensity: 0.24,
-        roughness: 0.56,
-        metalness: 0.36,
-      }),
-    )
-    pad.receiveShadow = true
-    pad.rotation.x = -Math.PI / 2
-    sc.add(pad)
-    const spot = new T.Mesh(
-      new T.CircleGeometry(3.84, 96),
-      new T.MeshStandardMaterial({
-        color: 0x516477,
-        envMap: env,
-        envMapIntensity: 0.29,
-        roughness: 0.36,
-        metalness: 0.31,
-      }),
-    )
-    spot.rotation.x = -Math.PI / 2
-    spot.position.y = 0.003
-    spot.receiveShadow = true
-    sc.add(spot)
-    for (const [r, w, col] of [
-      [3.53, 0.012, 0xbdebf3],
-      [3.81, 0.045, 0x292f39],
-      [3.78, 0.013, 0xffbd69],
-    ]) {
-      const ring = new T.Mesh(new T.RingGeometry(r, r + w, 128), new T.MeshBasicMaterial({ color: col }))
-      ring.rotation.x = -Math.PI / 2
-      ring.position.y = 0.006
-      sc.add(ring)
-    }
-    const wall = new T.Mesh(
-      new T.CylinderGeometry(12.7, 12.7, 12, 96, 1, true),
-      new T.MeshStandardMaterial({ color: 0x344953, roughness: 0.4, metalness: 0.55, side: T.BackSide }),
-    )
-    wall.position.y = 5
-    sc.add(wall)
-    const rails = new T.InstancedMesh(
-        new T.BoxGeometry(0.071, 7, 0.04),
-        new T.MeshBasicMaterial({ color: 0x62929e }),
-        32,
-      ),
-      o = new T.Object3D()
-    for (let i = 0; i < 32; i++) {
-      const a = (i / 32) * Math.PI * 2
-      o.position.set(Math.sin(a) * 12.5, 3.84, Math.cos(a) * 12.5)
-      o.rotation.y = a
-      o.updateMatrix()
-      rails.setMatrixAt(i, o.matrix)
-    }
-    sc.add(rails)
-    const lamp = new T.MeshBasicMaterial({ color: 0xcfe6fb })
-    for (const y of [0.34, 0.54, 4.1]) {
-      const strip = new T.Mesh(new T.CylinderGeometry(12.4, 12.4, y < 1 ? 0.024 : 0.107, 96, 1, true), lamp)
-      strip.material.side = T.DoubleSide
-      strip.position.y = y
-      sc.add(strip)
-    }
-    const key = new T.DirectionalLight(0xfff1d8, 2.7)
-    key.position.set(4, 8, -2)
-    key.castShadow = true
-    key.shadow.mapSize.setScalar(1024)
-    Object.assign(key.shadow.camera, { left: -4, right: 4, bottom: -4, top: 4, near: 0.2, far: 21 })
-    key.shadow.camera.updateProjectionMatrix()
-    key.shadow.normalBias = 0.012
-    key.shadow.bias = -0.00018
-    const rim = new T.DirectionalLight(0x9ee4ff, 2.3)
-    rim.position.set(-6, 3, 6)
-    sc.add(key, rim, new T.HemisphereLight(0xe5f7ff, 0x777581, 1.14))
-    this.motor = new Fleet(sc, models, env)
+    this.studio = createStudio(sc)
+    this.motor = new Fleet(sc, models, this.studio.probe)
   }
-  draw(gl, choice, paint, t, dt) {
-    const c = this.camera,
-      ratio = innerWidth / innerHeight
-    const narrow = ratio < 0.9
-    const length = choice === 4 || choice === 6 ? 1.14 : 1
-    const d = length * (narrow ? 9.48 : 7.47)
-    const h = choice === 6 ? 1.16 : [3, 4].includes(choice) ? 0.91 : 0.65
-    c.position.set(d * Math.sin(t), h + d * 0.232, -d * Math.cos(t))
+  draw(gl, choice, paint, t, dt, small = false) {
+    const c = this.camera
+    const ratio = innerWidth / innerHeight
+    const h = [0.635, 0.63, 0.72, 0.915, 0.99, 0.73, 1.195][choice]
+    const length = [4.57, 4.55, 4.72, 4.95, 5.47, 4.93, 5.25][choice]
+    // A longer lens keeps the rear bumper, roof and front wheels in proportion.
+    const d = 9.2
+    c.position.set(d * Math.sin(t), h + d * 0.166, -d * Math.cos(t))
     c.aspect = ratio
-    c.fov = Math.max(
-      34,
-      (2 * Math.atan((2.75 + 0.43 * Math.abs(Math.sin(t))) / ((ratio * d) / length)) * 180) / Math.PI,
-    )
-    c.lookAt(0, h - (narrow ? 0.28 : 0.27), 0)
+    const short = innerHeight > 550 && innerHeight < 760 && ratio >= 0.9
+    const halfHeight = Math.max(2.17, h * 1.64 + 0.98, (length * 0.6 + 0.12) / ratio) * (short ? 1.095 : 1)
+    c.fov = (2 * Math.atan(halfHeight / d) * 180) / Math.PI
+    const focus = h - (short ? 0.285 : 0.16)
+    c.lookAt(0, focus, 0)
     c.updateProjectionMatrix()
     this.motor.begin()
     this.motor.car(
       fleet[choice],
       finishes[paint],
-      { x: 0, z: 0, yaw: Math.PI, steering: 0.38 },
+      { x: 0, z: 0, yaw: Math.PI, steering: 0.22 },
       true,
       dt,
       false,
-      0.012,
+      0.001,
       [0, 0],
     )
-    gl.render(this.scene, c)
+    this.studio.draw(gl, c, focus, t, choice, paint, small)
   }
 }
