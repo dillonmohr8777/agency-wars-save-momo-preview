@@ -1,0 +1,145 @@
+// Scripted in-engine scenes between chapters. All remain skippable and replayable.
+export const reels = {
+  1: [
+    'The cup run',
+    'Dillon|I sent him out for coffee.',
+    'Mac|He knows what coffee looks like, right?',
+    'Sean|One of those lids is still dripping orange.',
+    'Momo|Beep?',
+  ],
+  10: [
+    'Off the air',
+    'Brayden|My subscribers deserve to hear my side.',
+    'Mac|You’ve got eleven seconds of battery.',
+    'Momo|Beeeep.',
+    'Dillon|He used ten.',
+  ],
+  11: [
+    'The price tag',
+    'Crowne|Every shop. Every screen. I want that little blue face.',
+    'Dillon|Ask him yourself.',
+    'Momo|NO.',
+    'Crowne|We can fix that.',
+  ],
+  12: [
+    'One empty seat',
+    'Sean|They took the van through the south gate.',
+    'Mac|I’ve got the van. He’s not in it.',
+    'Dillon|That’s his antenna cap.',
+    'Iris|Give me a frequency. I’ll keep listening.',
+  ],
+  18: [
+    'Three short beeps',
+    'Iris|Wait. Everybody quiet.',
+    'Momo|Beep. Beep. Beep.',
+    'Iris|That was him. That was absolutely him.',
+    'Dillon|Keep the line open.',
+  ],
+  26: [
+    'A voice on 88.8',
+    'Iris|To the little guy at the other end of this signal.',
+    'Mac|Every shop in Brickside is tuned in.',
+    'Sean|Nobody’s turning the lights out until you’re home.',
+    'Momo|Beep. Beep. Beep.',
+  ],
+  28: [
+    'The copies',
+    'Crowne|One thousand smiles. One thousand yeses.',
+    'Momo|No.',
+    'Crownie 01|N… no?',
+    'Momo|Beep!',
+  ],
+  36: [
+    'Look up',
+    'Dillon|Iris, can they see it from the pier?',
+    'Iris|They can see it from the next state.',
+    'Mac|He’ll know we’re coming.',
+    'Sean|Let’s get the block back.',
+  ],
+  41: [
+    'The little army',
+    'Crownie 01|No.',
+    'Crownie 02|No!',
+    'Momo|Beep beep!',
+    'Iris|I think our little guy just started a union.',
+  ],
+  43: [
+    'Nobody owns us',
+    'Crowne|Name a number. Any number.',
+    'Sean|He gave you an answer in Brickside.',
+    'Momo|NO.',
+    'Dillon|Come on, buddy. Front seat’s yours.',
+  ],
+  44: [
+    'Small Business Saturday',
+    'Nadia|Every door on the block is open again.',
+    'Mac|Who wants coffee?',
+    'Sean|Maybe check both cups this time.',
+    'Dillon|Welcome home, Momo.',
+  ],
+}
+
+export const radio = [
+  'Our wall. Our coffee. In that order.',
+  'Rafi wants the van back with the mirrors attached.',
+  'Momo, one blink if you can hear me.',
+  'Nadia saved you a place at the counter.',
+  'Stay close. That phone is our only lead.',
+  'Look for the gold paint and hold your ground.',
+  'Keep a path open for the kids in the front row.',
+  'Coach says you’re dropping your guard.',
+  'The El is loud enough to cover the engines.',
+  'The lights are rigged. Watch the floor.',
+  'Crowne is waiting. Let him wait.',
+  'Gray vans at the corner. Something is wrong.',
+  'Rafi left the side door open.',
+  'Find the vent with the bent grille.',
+  'Welcome aboard. Please keep your hands inside.',
+  'The real bistro has a blue awning.',
+  'This account stays in the neighborhood.',
+  'Aim for the roof. Iris is listening.',
+  'Kill the billboards before he buys another one.',
+  'Cold cargo. Go easy on the corners.',
+  'The stadium shift breaks in ten.',
+  'Each box has the same face. Yours.',
+  'The whole south stand is on our side.',
+  'Get to the yard before Lou shreds the leases.',
+  'Chip just changed cabs again.',
+  'Three short beeps. Make sure he hears us.',
+  'Gray blazer. Gray lanyard. Big smile.',
+  'That echo knows your name.',
+  'Stay with the crowd until Iris cuts the feed.',
+  'Keep the gray cars pointed away from downtown.',
+  'Mac has the car. Sean has the kitchen.',
+  'The rooftop is the only way out.',
+  'Three blocks. Nobody gets left behind.',
+  'The cold kills the battery. Keep moving.',
+  'Watch the markings when Slade changes slides.',
+  'Every eye in the city is on this screen.',
+  'Count the seats. We’re bringing everybody.',
+  'The old signs are still underneath.',
+  'That office belongs to us.',
+  'Red lights on the water. Follow the pier.',
+  'Bring the copies with you.',
+  'All three gates have to open.',
+  'He still thinks this is a negotiation.',
+  'Last stop. Coffee is on the house.',
+]
+export const credits = [
+  ['Agency Wars', 'Save Momo'],
+  ['The crew', 'Dillon Mohr  /  Mac Frederick  /  Sean Boyle'],
+  ['Brickside', 'Beth  /  Rafi  /  Nadia  /  Iris'],
+  ['On the road', 'Jesse  /  Melissa  /  Jason  /  Tess & Theo'],
+  ['The other side', 'Hype Collective  /  Search Party  /  Invoice Kings  /  Crownline'],
+  ['Special thanks', 'Every small shop that left a light on'],
+  ['Momo', 'Still riding shotgun'],
+]
+export const reelLength = 13.6
+export function lineAt(id, time) {
+  const data = reels[id]
+  const index = Math.min(data.length - 2, Math.floor(time / 3.4))
+  return data[index + 1].split('|')
+}
+export function actTime(mission) {
+  return mission < 12 ? 0 : mission < 26 ? 1 : mission < 36 ? 2 : 3
+}

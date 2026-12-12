@@ -1,6 +1,13 @@
+import { surveyBody, connectSurvey } from './atlas-ui.js'
+import { streetStop, nearestPlace } from './region.js'
+import { beginRun } from './street-run.js'
+import { setRoute } from './travel.js'
+import { reels, radio, credits, reelLength, lineAt, actTime } from './reels.js'
+import { stageKey, challenge, rank, badges, cityPin } from './navigation.js'
 import { story, gigs, founders, modes, districts, acts, perks, talents } from './story.js'
 import {
   start,
+  cards,
   tick,
   settle,
   isPuzzle,
@@ -88,6 +95,10 @@ addEventListener('storage', (e) => {
 })
 const options = {
   music: true,
+  scenes: true,
+  autoNext: true,
+  turnHelp: false,
+  station: 0,
   high: false,
   still: matchMedia('(prefers-reduced-motion: reduce)').matches,
   small: innerWidth < 760,
@@ -98,6 +109,7 @@ try {
 } catch {}
 sound.muted = options.muted
 function flush() {
+  if (replaying) return
   if (!checkVersion()) return
   if (side && side.step < 2 && state?.side === side) save.jobs[side.index] = side
   if (
@@ -116,6 +128,15 @@ function flush() {
   if (value === observed) return
   store(slotKey(), value)
   if (read(slotKey()) === value) observed = value
+}
+let radioDismiss
+function broadcast(name, line) {
+  const box = el('radio')
+  box.firstElementChild.textContent = name
+  box.lastElementChild.textContent = line
+  box.hidden = false
+  clearTimeout(radioDismiss)
+  radioDismiss = setTimeout(() => (box.hidden = true), 4200)
 }
 function toast(v, time = 2150) {
   clearTimeout(noticeTimer)
@@ -164,6 +185,11 @@ function select(n, focus = true) {
   if (focus) list[point].focus({ preventScroll: false })
 }
 function render(id, content, cls = 'still', focus = 0) {
+  if (mode === 'film' && id !== 'film') {
+    film = null
+    world?.film?.reset()
+  }
+  if (id !== 'results') auto = 0
   mode = id
   edge = {}
   input.clear()
@@ -306,8 +332,149 @@ document.addEventListener('pointermove', (e) => {
 addEventListener('keydown', (e) => {
   if (!e.repeat && mode === 'viewer' && e.code === 'KeyZ') command('zoom')
 })
+let archiveAct = 0,
+  replaying = null,
+  film = null,
+  auto = 0
+const medalName = ['', 'Bronze', 'Silver', 'Gold']
+const inPlay = () => replaying || save
+function medalRow(s) {
+  const mark = challenge(s)
+  return s.medal
+    ? '<div class="medal m' + s.medal + '"><span>' + medalName[s.medal] + '</span>' + mark[1] + '</div>'
+    : ''
+}
+function journal(i = actTime(Math.min(save.mission, 43))) {
+  archiveAct = i
+  const chapters = story
+    .map((ch, j) => {
+      if (ch.act !== i) return ''
+      const done = j < save.mission,
+        current = j === save.mission
+      const count = ch.steps.filter((_, k) => save.medals[ch.id + '.' + k] === 3).length
+      return row(
+        done ? 'repeat-' + j : 'story',
+        fmt(ch.id) + '   ' + ch.name,
+        done ? 'Replay · ' + count + '/' + ch.steps.length : current ? 'Continue' : 'Locked',
+        !done && !current,
+      )
+    })
+    .join('')
+  const scenes = Object.keys(reels).filter((id) => +id <= save.mission && story[id - 1].act === i)
+  panel(
+    'journal',
+    'Progress   /   ' + badges[rank(save.rep)],
+    'The story so far',
+    '<div class="tabs">' +
+      acts
+        .map((title, index) => btn('act-' + index, 'Act ' + (index + 1), 'actbtn ' + (index === i ? 'on' : '')))
+        .join('') +
+      '</div>' +
+      sub(acts[i] + '   /   ' + save.mission + ' of 44 complete') +
+      wide(chapters) +
+      (scenes.length
+        ? sub('Screening room') +
+          '<div class="tabs">' +
+          scenes.map((id) => btn('movie-' + id, reels[id][0])).join('') +
+          '</div>'
+        : '') +
+      '<p class="tiny">Replays use your unlocked gear and leave your main checkpoint intact.</p>' +
+      line('Gold objectives', Object.values(save.medals).filter((v) => v === 3).length + ' / 353') +
+      line('County golds', save.countyWins.length + ' / 11') +
+      line('Skyline signals', save.lookouts.length + ' / 12') +
+      line('Free ride blocks', save.liberated.length + ' / 15') +
+      line('Calling cards', save.cards.length + ' / 75') +
+      back('title'),
+    'still',
+    true,
+    i,
+  )
+}
+function creditsPage() {
+  panel(
+    'credits',
+    'Agency Wars   /   Philadelphia',
+    'Roll credits',
+    credits.map(([a, b]) => line(a, b)).join('') +
+      '<p>Every shop is open. Momo is free. Take the wheel or explore the city with him.</p>' +
+      primary('roam', 'Free ride') +
+      back('title', 'Main menu'),
+    'still',
+    true,
+  )
+}
+function finishReel() {
+  const archive = film?.archive
+  film = null
+  world?.film?.reset()
+  if (archive) return journal(archiveAct)
+  return results()
+}
+async function showReel(id, archive = false) {
+  const token = ++version
+  film = { id, archive, t: 0, ready: false, line: -1 }
+  render(
+    'film',
+    '<div class="cinema-top">' +
+      tag('Chapter ' + fmt(id) + '  /  ' + reels[id][0]) +
+      btn('skip', 'Skip  ›', 'cut-skip') +
+      '</div><div class="subtitles"><b id="who"></b><span id="words">Tuning in…</span></div><div id="leader"></div>',
+    'cinema',
+  )
+  try {
+    if (!world) {
+      const { World } = await import('./world.js')
+      if (mode !== 'film' || version !== token) return
+      if (!world) {
+        world = new World(el('city'))
+        world.size(options.small)
+      }
+    }
+    await world.prepareFilm()
+    if (!film || token !== version || mode !== 'film') return
+    film.ready = true
+  } catch {
+    if (token === version && mode === 'film') {
+      finishReel()
+      toast('Scene unavailable · Replay from Chapters')
+    }
+  }
+}
+function filmFrame(dt) {
+  if (!film?.ready || document.hidden) return
+  film.t += dt
+  if (film.t >= reelLength) return finishReel()
+  const [who, words] = lineAt(film.id, film.t)
+  const at = Math.floor(film.t / 3.4)
+  if (film.line !== at) {
+    film.line = at
+    el('who').textContent = who
+    el('words').textContent = words
+    sound.fx(who === 'Momo' ? 'gate' : 'select')
+  }
+  el('leader').style.transform = 'scaleX(' + film.t / reelLength + ')'
+  world.film.draw(world.gl, film.id, film.t, dt, options.still)
+}
+function intermission(dt) {
+  if (!auto || document.hidden || !document.hasFocus() || (input.pad && point !== 0)) return
+  auto = Math.max(0, auto - dt)
+  const bar = el('autobar')
+  if (bar) bar.style.transform = 'scaleX(' + auto / 6 + ')'
+  if (!auto && mode === 'results') launch()
+}
+function rideMomo() {
+  if (!state?.roam || save.mission < 44 || state.car) return
+  state.hero = state.hero === 3 ? save.hero : 3
+  state.p.attack = 0
+  state.p.dodge = 0
+  state.p.hype = 100
+  resume()
+  plus(state.hero === 3 ? 'Momo · Hype ready' : founders[state.hero])
+}
+
 const isEnd = () => save.mission === story.length
 function menu() {
+  replaying = null
   preparePreview()
   model.active = false
   drag = null
@@ -332,8 +499,10 @@ function menu() {
       'Philadelphia &nbsp; / &nbsp; PA</div><div class="home"><div class="wordmark"><h1><b>AGENCY</b><b>WARS</b></h1><i class="flash"></i><div class="tape">SAVE MOMO</div></div><div class="main-menu">' +
       primary('story', entry) +
       [
+        ['metro', 'go', 'Explore Philly'],
         ['roam', 'car', 'Free ride'],
         ['jobs', 'flag', 'Side jobs'],
+        ['journal', 'bolt', 'Chapters'],
         ['settings', 'settings', 'Options'],
       ]
         .map(([cmd, i, name]) => btn(cmd, icon(i) + name, 'menurow'))
@@ -375,7 +544,11 @@ function settings(pos = 0) {
         option('high', 'High camera', on(options.high)) +
         option('small', 'Graphics', options.small ? 'Light' : 'Full') +
         option('still', 'Camera shake', on(!options.still)) +
-        option('lighter', 'Lighter load', on(save.lighter)),
+        option('lighter', 'Lighter load', on(save.lighter)) +
+        option('scenes', 'Story scenes', on(options.scenes)) +
+        option('autoNext', 'Auto continue', on(options.autoNext)) +
+        option('turnHelp', 'Turn assist', on(options.turnHelp)) +
+        option('station', 'Station', ['88.8 WMOM', 'Night train', 'Lo-fi pier'][options.station]),
     ) +
       '<p class="tiny">Lighter load gives you more time and softer hits from the next checkpoint.</p>' +
       row('help', 'Controls', 'Keyboard / pad / touch') +
@@ -514,8 +687,8 @@ function garage(pos = 0) {
   )
 }
 function brief() {
-  if (isEnd() && !side) return ending()
-  const { job, step, beat } = context(save, side)
+  if (isEnd() && !side && !replaying) return ending()
+  const { job, step, beat } = context(inPlay(), side)
   const intro = step === 0 ? '<p><b>' + job.contact + '</b> &nbsp; ' + job.brief + '</p>' : ''
   const [kind, desc] = modes[beat.kind]
   const zones = jobID(job) + '   /   ' + (side ? districts[job.district][0] : acts[job.act])
@@ -526,9 +699,11 @@ function brief() {
     intro +
       sub('Stage ' + (step + 1) + ' of ' + job.steps.length + ' · ' + kind) +
       callout(beat.title, desc) +
-      primary('launch', step || (side || save).mark ? 'Resume stage' : 'Play') +
-      row('garage', 'Crew & garage', founders[save.hero] + '   /   ' + currency(save.coins)) +
-      back(side ? 'jobs' : 'title'),
+      primary('launch', replaying ? 'Replay chapter' : step || (side || save).mark ? 'Resume stage' : 'Play') +
+      (replaying
+        ? back('journal', 'Chapters')
+        : row('garage', 'Crew & garage', founders[save.hero] + '   /   ' + currency(save.coins)) +
+          back(side ? 'jobs' : 'title')),
     'over act act' + job.act,
   )
 }
@@ -546,6 +721,8 @@ function ending() {
       line('Calling cards', save.cards.length + ' / 75') +
       line('Side jobs', Object.keys(save.scores).length + ' / 40') +
       primary('roam', 'Ride with Momo') +
+      row('credits', 'Credits', 'Cast & crew') +
+      row('journal', 'Chapters', 'Replay') +
       row('jobs', 'Side jobs') +
       back('title', 'Title screen'),
     'over act act3',
@@ -561,24 +738,39 @@ function pause() {
     'Paused',
     sub(state.beat.title) +
       '<p>' +
-      (state.roam ? 'Take a car, collect cream cards or enter a red turf circle on foot.' : modes[state.k][1]) +
+      (state.metro
+        ? 'Tap the compass map to travel or start a three-stop courier run. Land on a street to drive.'
+        : state.ridge
+          ? 'Hold jump as you fall to glide downhill. Follow the gold ring.'
+          : state.roam
+            ? 'Take a car, collect cream cards or enter a red turf circle on foot.'
+            : modes[state.k][1]) +
       '</p>' +
       primary('resume', 'Resume') +
+      (state.roam === true && isEnd() && !state.car
+        ? row('momo', state.hero === 3 ? 'Tag a founder' : 'Play as Momo', 'Free ride')
+        : '') +
       wide(
-        row('map', 'Map', 'M', isPuzzle(state.k)) +
-          row('garage', 'Crew & garage', currency(save.coins)) +
+        row('map', state.metro ? 'Places & circuits' : 'Map', 'M', isPuzzle(state.k)) +
+          (state.roam && state.roam !== 'metro' ? row('metro', 'Explore Philly', 'Region') : '') +
+          (state.roam && state.roam !== 'trail' ? row('trail', 'Skyline Trail', 'Glide') : '') +
+          (replaying ? '' : row('garage', 'Crew & garage', currency(save.coins))) +
           row('viewer', 'View crew', 'V') +
           row('retry', 'Retry', 'Checkpoint') +
           row('settings', 'Options', 'Controls'),
       ) +
       '<p class="tiny">' +
-      (storage
-        ? side
-          ? 'Side job checkpoint saved'
-          : roaming
-            ? 'Cards and cash saved'
-            : 'Saved through the last checkpoint'
-        : 'Local saving unavailable') +
+      (replaying
+        ? 'Replay · Main checkpoint protected'
+        : storage
+          ? side
+            ? 'Side job checkpoint saved'
+            : roaming
+              ? state.metro || state.ridge
+                ? 'Exploration and earnings saved'
+                : 'Cards and cash saved'
+              : 'Saved through the last checkpoint'
+          : 'Local saving unavailable') +
       '   /   ' +
       duration(save.time) +
       '</p>' +
@@ -586,19 +778,86 @@ function pause() {
     'over',
   )
 }
+async function travelHere() {
+  const s = state,
+    destination = s.selection
+  if (!destination || !s.metro) return
+  const id = ++version
+  panel(
+    'loading',
+    'Philadelphia',
+    'Finding a street',
+    '<p>Loading nearby buildings and roads…</p>' + back('title', 'Cancel'),
+    'over',
+  )
+  try {
+    await world.philly.arrive(s, destination, () => id === version)
+    if (id !== version) return
+    s.courier = null
+    s.run = null
+    s.pin = null
+    s.destination = destination
+    resume()
+    plus(destination.name + ' · ' + s.street)
+  } catch (e) {
+    if (id !== version) return
+    showMap()
+    toast('Could not reach that point. Try a nearby town or check your connection.', 4500)
+  }
+}
 function showMap() {
   if (!state || isPuzzle(state.k)) return
+  if (state.metro || state.ridge) {
+    flush()
+    if (mode === 'conflict') return
+    const region = state.metro
+    panel(
+      'map',
+      region
+        ? save.visits.length + ' / 614 places   ·   ' + save.deliveries + ' circuits'
+        : state.roam
+          ? save.lookouts.length + ' / 12 signals'
+          : 'The overlook',
+      region ? 'Greater Philadelphia' : 'Skyline Trail',
+      surveyBody(state, btn, row, primary),
+      'still' + (region ? ' atlas' : ''),
+      region,
+    )
+    connectSurvey(state)
+    return
+  }
   panel(
     'map',
     state.walls ? 'Night shift' : 'Philadelphia',
     state.walls ? 'Vent map' : 'City map',
     '<canvas id="map" width="660" height="660"></canvas><p class="tiny">Gold · route &nbsp; / &nbsp; Blue · you &nbsp; / &nbsp; Red · rivals &nbsp; / &nbsp; Cream · cards</p>' +
-      primary('resume', 'Back to play'),
+      (state.roam
+        ? '<p class="tiny">Tap an intersection to mark it. ' +
+          save.liberated.length +
+          ' of 15 blocks are safe.</p>'
+        : '') +
+      primary('resume', 'Back to play') +
+      (state.roam
+        ? row('route', 'Track nearest block', 'Waypoint') +
+          row('collect', 'Find a card', 'Waypoint') +
+          (state.pin ? row('unpin', 'Clear waypoint') : '')
+        : ''),
   )
   drawMap(el('map').getContext('2d'), state, 330, 330, 646, true)
+  if (state.roam)
+    el('map').onclick = (e) => {
+      const box = e.currentTarget.getBoundingClientRect()
+      cityPin(
+        state,
+        (((e.clientX - box.left) * 660) / box.width - 7) / 646,
+        (((e.clientY - box.top) * 660) / box.height - 7) / 646,
+      )
+      resume()
+    }
 }
 function results() {
   const s = state
+  auto = 0
   if (s.result !== 'won') {
     panel(
       'results',
@@ -615,6 +874,21 @@ function results() {
     )
     return
   }
+  if (s.complete && replaying) {
+    replaying = null
+    return panel(
+      'replayed',
+      'Chapter replay',
+      'Chapter clear',
+      '<p>' +
+        s.job.wrap +
+        '</p>' +
+        line('Time', clock(s.finishedTime)) +
+        primary('journal', 'Chapters') +
+        back('title', 'Main menu'),
+      'over',
+    )
+  }
   if (s.complete && !s.side && isEnd()) return ending()
   const next = s.job.steps[s.step + 1]
   if (s.complete) {
@@ -626,6 +900,7 @@ function results() {
       '<p>' +
         s.job.wrap +
         '</p>' +
+        medalRow(s) +
         line('Time', clock(s.finishedTime)) +
         line('Reputation', save.rep) +
         go +
@@ -634,17 +909,23 @@ function results() {
       'over',
     )
   } else {
+    const timed = options.autoNext && !options.still
     panel(
       'results',
       'Stage ' + (s.step + 1) + ' of ' + s.job.steps.length + '   /   +' + currency(s.payout),
       'Stage clear',
       sub(s.job.name + '   /   ' + clock(s.elapsed + s.t)) +
+        medalRow(s) +
         callout(next.title, modes[next.kind][1]) +
         primary('launch', 'Continue') +
-        row('garage', 'Crew & garage', currency(save.coins)) +
+        (timed
+          ? '<div class="autotrack"><div id="autobar"></div></div>' + btn('wait', 'Pause countdown', 'wait')
+          : '') +
+        (replaying ? '' : row('garage', 'Crew & garage', currency(save.coins))) +
         back('title', 'Title screen'),
-      'over',
+      'over transition',
     )
+    if (timed) auto = 6
   }
 }
 
@@ -673,7 +954,7 @@ async function launch() {
     'Agency Wars',
     'Rolling out',
     '<p>Entering ' +
-      (roaming ? 'Philadelphia' : context(save, side).job.name) +
+      (roaming === 'trail' ? 'Skyline Trail' : roaming ? 'Philadelphia' : context(inPlay(), side).job.name) +
       '…</p>' +
       back('title', 'Cancel'),
     'over',
@@ -683,8 +964,10 @@ async function launch() {
   el('overlay').getContext('2d').clearRect(0, 0, innerWidth, innerHeight)
   clearTimeout(plusTimer)
   el('plus').textContent = ''
+  el('radio').hidden = true
   try {
-    const s = start(save, side, roaming)
+    const s = start(inPlay(), side, roaming)
+    s.routeAssist = options.turnHelp
     if (!isPuzzle(s.k)) {
       const { World } = await import('./world.js')
       await document.fonts.load('60px Label')
@@ -699,10 +982,14 @@ async function launch() {
     state = s
     resume()
     flush()
-    if (s.roam) plus('Find a car · Red zones start fights')
+    if (s.metro) plus(input.touch ? 'Tap map to travel' : 'M · Travel and circuits   /   G · Land')
+    else if (s.ridge && s.roam) plus('Find all 12 signals · Hold jump to glide')
+    else if (s.roam) plus('Find a car · Red zones start fights')
     if (s.walls) plus(s.k === 'U' ? 'Pulse near the gold bot' : 'Follow the gold dot')
     if (s.k === 'E') plus('Boost past the gray cars')
     if (s.assisted && !s.roam) toast('Lighter load')
+    if (s.step === 0 && !side && !roaming && s.k !== 'J' && s.k !== 'P')
+      broadcast(s.job.contact, radio[s.job.id - 1])
   } catch (error) {
     console.error(error)
     if (id === version)
@@ -727,6 +1014,87 @@ function command(id) {
     flush()
     menu()
   }
+  if (action === 'skip') return finishReel()
+  if (action === 'wait') {
+    auto = 0
+    el('autobar')?.parentElement.remove()
+    screen.querySelector('.wait')?.remove()
+    return
+  }
+  if (action === 'credits') return creditsPage()
+  if (action === 'journal') {
+    replaying = null
+    side = null
+    state = null
+    roaming = false
+    return journal()
+  }
+  if (action === 'act') return journal(n)
+  if (action === 'movie' && n <= save.mission && reels[n]) return showReel(n, true)
+  if (action === 'repeat' && n < save.mission && story[n]) {
+    replaying = { ...structuredClone(save), step: 0, mark: null, tries: 0, mission: n, clock: 0 }
+    side = null
+    roaming = false
+    return brief()
+  }
+  if (action === 'metro' || action === 'trail') {
+    flush()
+    if (mode === 'conflict') return
+    state = null
+    side = null
+    replaying = null
+    roaming = action
+    return launch()
+  }
+  if (mode === 'map' && state.metro) {
+    if (action === 'travel') return travelHere()
+    if (action === 'waypoint' && state.selection) {
+      state.pin = streetStop(state.selection)
+      state.courier = null
+      state.run = null
+      return resume()
+    }
+    if (action === 'race') {
+      if (state.run) {
+        state.run = null
+        state.pin = null
+        return resume()
+      }
+      if (!beginRun(state)) {
+        toast('Choose a longer street or travel to City Hall.')
+        return
+      }
+      resume()
+      plus('Street run · Beat ' + state.run.par + 's for gold')
+      return
+    }
+    if (action === 'circuit' || action === 'unpin') {
+      state.run = null
+      if (action === 'circuit' && !state.courier) setRoute(state, nearestPlace(state.p))
+      else {
+        state.pin = null
+        state.courier = null
+      }
+      resume()
+      if (state.courier) plus('Three stops · Follow the gold signal')
+      return
+    }
+  }
+  if (action === 'momo') return rideMomo()
+  if (action === 'route' || action === 'collect' || action === 'unpin') {
+    const opts =
+      action === 'unpin'
+        ? []
+        : action === 'route'
+          ? [...state.eventsAt]
+          : cards.filter((_, i) => !save.cards.includes(i))
+    state.pin =
+      opts.sort(
+        (a, b) => Math.hypot(a.x - state.p.x, a.z - state.p.z) - Math.hypot(b.x - state.p.x, b.z - state.p.z),
+      )[0] || null
+    if (action !== 'unpin' && !state.pin) toast('You found them all')
+    return resume()
+  }
   if (action === 'viewer') return viewer()
   if (action === 'focus') {
     model.index = n
@@ -740,7 +1108,7 @@ function command(id) {
     return viewer()
   }
   if (action === 'usehero' && (!fromGame || state.hero !== 3)) {
-    save.hero = model.index
+    inPlay().hero = model.index
     if (fromGame && state.hero !== 3) state.hero = model.index
     flush()
     if (mode === 'conflict') return
@@ -826,13 +1194,27 @@ function command(id) {
     garage(point)
   }
   if (action === 'aid' && mode === 'play') tile(state, 0, true)
-  if (['music', 'small', 'still', 'high', 'mute', 'lighter'].includes(action)) {
+  if (
+    [
+      'music',
+      'small',
+      'still',
+      'high',
+      'mute',
+      'lighter',
+      'autoNext',
+      'turnHelp',
+      'station',
+      'scenes',
+    ].includes(action)
+  ) {
     if (action === 'lighter') {
       save.lighter = !save.lighter
       flush()
     } else {
       const k = action === 'mute' ? 'muted' : action
-      options[k] = !options[k]
+      options[k] = k === 'station' ? (options.station + 1) % 3 : !options[k]
+      if (k === 'turnHelp' && state) state.routeAssist = options.turnHelp
       sound.muted = options.muted
       store(saveSlotPrefix + '.options', JSON.stringify(options))
       if (action === 'small') onSize()
@@ -843,9 +1225,19 @@ function command(id) {
 }
 function onPress(v, lane, pad = false) {
   sound.wake()
+  if (mode === 'film') {
+    if (['confirm', 'pause', 'jump', 'dodge'].includes(v)) command('skip')
+    return
+  }
+  if (mode === 'results' && auto && ['pause', 'dodge'].includes(v)) {
+    command('wait')
+    return
+  }
+  if (mode === 'results' && auto && ['left', 'right', 'up', 'down'].includes(v)) command('wait')
   if (v === 'crew' && (mode === 'title' || mode === 'play' || mode === 'pause')) return viewer()
   if (mode === 'viewer') {
-    if (v === 'pause' || v === 'dodge' || v === 'view' || v === 'crew') return command(fromGame ? 'resume' : 'title')
+    if (v === 'pause' || v === 'dodge' || v === 'view' || v === 'crew')
+      return command(fromGame ? 'resume' : 'title')
     if (['one', 'two', 'three'].includes(v)) return command('focus-' + ['one', 'two', 'three'].indexOf(v))
     if (v === 'action')
       return command(model.group ? 'focus-0' : model.index === 2 ? 'lineup' : 'focus-' + (model.index + 1))
@@ -903,10 +1295,11 @@ function onPress(v, lane, pad = false) {
       q.cursor = (q.cursor + { up: -q.n, down: q.n, left: -1, right: 1 }[v] + q.n * q.n) % (q.n * q.n)
     return
   }
+  if (pad && s.metro && v === 'heavy') edge.lift = true
   if (v === 'view') edge.reset = true
   if (v === 'guard') edge.block = true
   if (['one', 'two', 'three'].includes(v) && state.hero !== 3) {
-    state.hero = save.hero = ['one', 'two', 'three'].indexOf(v)
+    state.hero = inPlay().hero = ['one', 'two', 'three'].indexOf(v)
   }
   edge[v] = true
 }
@@ -926,7 +1319,7 @@ document.addEventListener('pointerdown', (e) => {
 let lastWrite = 0
 function events(s) {
   if (s.checkpoint) {
-    ;(side || save).mark = s.checkpoint
+    ;(side || inPlay()).mark = s.checkpoint
     s.checkpoint = null
     flush()
   }
@@ -949,6 +1342,8 @@ function loop(now) {
     wasPad = input.pad
     if (mode === 'title') menu()
   }
+  if (mode === 'film') filmFrame(Math.min(0.24, (now - prev) / 1000))
+  if (mode === 'results') intermission(Math.max(0, Math.min(0.2, (now - prev) / 1000)))
   if (mode === 'viewer' && input.pad) model.rotation += held.x * 0.034
   if (mode === 'viewer' || mode === 'title') display(now)
   if (mode === 'play') {
@@ -960,6 +1355,8 @@ function loop(now) {
       action: edge.action,
       dodge: edge.dodge,
       jump: edge.jump,
+      jumpHeld: !!(held.jump || edge.jump),
+      lift: edge.lift,
       block: edge.block,
       reset: edge.reset,
     }
@@ -968,7 +1365,7 @@ function loop(now) {
     while (left > 0 && !s.result) {
       const part = Math.min(1 / 60, left)
       tick(s, part, k)
-      k.action = k.dodge = k.jump = k.block = k.reset = false
+      k.lift = k.action = k.dodge = k.jump = k.block = k.reset = false
       k.lane = undefined
       left -= part
     }
@@ -981,7 +1378,7 @@ function loop(now) {
     if (isPuzzle(s.k)) puzzle(s, input)
     else world.draw(s, dt, options)
     hud(s, world, input)
-    sound.update(s, options.music)
+    sound.update(s, options.music, options.station)
     if (now - lastWrite > 6000) {
       flush()
       lastWrite = now
@@ -990,7 +1387,10 @@ function loop(now) {
       settle(s)
       flush()
       sound.fx(s.result === 'won' ? 'won' : 'miss')
-      results()
+      if (mode === 'play') {
+        if (s.complete && !side && options.scenes && reels[s.job.id]) showReel(s.job.id)
+        else results()
+      }
     }
   }
   prev = now
@@ -1005,11 +1405,15 @@ el('city').addEventListener('webglcontextlost', (e) => {
 })
 onSize()
 menu()
-if (location.hash === '#crew' || location.hash === '#dillon') {
+if (location.hash === '#philly' || location.hash === '#trail') {
+  roaming = location.hash === '#philly' ? 'metro' : 'trail'
+  launch()
+}
+if (['#crew', '#dillon', '#mac', '#sean'].includes(location.hash)) {
   viewer()
-  if (location.hash === '#dillon') {
+  if (location.hash !== '#crew') {
     model.group = false
-    model.index = 0
+    model.index = ['#dillon', '#mac', '#sean'].indexOf(location.hash)
     model.close = true
     viewer()
   }

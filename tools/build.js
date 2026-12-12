@@ -14,6 +14,19 @@ for (const name of await readdir('assets', { recursive: true })) {
     await writeFile('dist/assets/' + name, bytes)
   }
 }
+const raw = await readMedia('data/metro.bin')
+const table = JSON.parse(await readFile('data/parts.json', 'utf8'))
+await mkdir('dist/assets/region', { recursive: true })
+let start = 0
+for (const [id, [size, plain, expected]] of Object.entries(table)) {
+  if (!/^[cr]-?\d+_-?\d+$/.test(id) || size <= 0 || plain < 4) throw Error('Bad regional index')
+  const piece = raw.subarray(start, start + size)
+  if (createHash('sha256').update(piece).digest('hex') !== expected) throw Error('Bad geographic data ' + id)
+  await writeFile('dist/assets/region/' + id + '.bin', piece)
+  start += size
+}
+if (start !== raw.length) throw Error('Unexpected data in geographic package')
+await cp('data/README.md', 'dist/assets/region/SOURCES.md')
 await build({
   entryPoints: ['tools/three.js'],
   bundle: true,

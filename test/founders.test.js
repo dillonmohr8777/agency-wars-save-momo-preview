@@ -41,3 +41,33 @@ test('Dillon and Sean share the same detailed suit and rig, with independently m
     assert.ok(max > 1.78 && max < 1.84)
   }
 })
+
+test('The throat joins the collar, and animated weights stay normalized', async () => {
+  for (const id of ['mac', 'sean', 'dillon']) {
+    const { g, bytes } = await model(id)
+    for (const prim of g.meshes.flatMap((m) => m.primitives)) {
+      const { WEIGHTS_0: w, JOINTS_0: j } = prim.attributes
+      const b = bytes(w),
+        joint = bytes(j)
+      const n = g.accessors[w].count
+      const width = g.accessors[j].componentType === 5121 ? 1 : 2
+      for (let v = 0; v < n; v++) {
+        let sum = 0
+        for (let k = 0; k < 4; k++) {
+          const weight = b.readFloatLE((4 * v + k) * 4)
+          assert.ok(weight >= -0.0001 && weight <= 1.0001, id)
+          sum += weight
+          if (weight > 0) assert.ok(joint.readUIntLE((4 * v + k) * width, width) < 24)
+        }
+        assert.ok(Math.abs(sum - 1) < 0.002, id + ' vertex ' + v)
+      }
+    }
+    const join = g.meshes[1].primitives.find((p) => g.materials[p.material].name === 'Sculpted throat')
+    if (id === 'sean' || id === 'mac') {
+      assert.ok(join)
+      const shape = g.accessors[join.attributes.POSITION]
+      assert.ok(shape.min[1] < 1.447 && shape.max[1] > 1.546, id)
+      assert.ok(shape.count > 10000)
+    }
+  }
+})

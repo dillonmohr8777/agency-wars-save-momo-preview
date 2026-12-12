@@ -1,5 +1,6 @@
 export {
   Scene,
+  ShapeUtils,
   Points,
   PerspectiveCamera,
   WebGLRenderer,
