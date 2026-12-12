@@ -43,7 +43,7 @@ test('The new founder has a separately baked surface and no reference files', as
   const g = await inspect('characters/team-dillon')
   assert.deepEqual(
     g.images.map((i) => i.name),
-    ['Suit', 'Founder surface'],
+    ['Twill • warp and weft', 'Founder surface', 'Brushed twill normal'],
   )
   assert.equal(g.skins[0].joints.length, 24)
   assert.equal(g.meshes[1].name, 'Dillon sculpt')
