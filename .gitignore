@@ -3,3 +3,5 @@
 /vendor/three.js
 *.log
 .DS_Store
+
+/assets/region/
