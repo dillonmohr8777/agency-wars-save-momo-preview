@@ -1,3 +1,4 @@
+import { streetSurface, stoneAndGrass, trees, texture, time, sun } from './surfaces.js'
 import * as T from '../vendor/three.js'
 import {
   Atlas,
@@ -83,7 +84,7 @@ class Sheet {
     }
   }
 }
-const flat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
+const flat = stoneAndGrass()
 const stripe = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })
 function architecture(map) {
   map.colorSpace = T.SRGBColorSpace
@@ -104,7 +105,7 @@ function architecture(map) {
     float part=faceIndex-1.;
     vec2 repeatUV=vMapUv;
     vec2 f=mix(vec2(.006),vec2(.994),fract(repeatUV));
-    vec2 coord=(vec2(mod(part,4.),floor(part/4.))+f)/vec2(4.,2.);
+    vec2 coord=vec2((mod(part,4.)+f.x)*.25, part<3.5?f.y*.427:.431+f.y*.564);
     vec4 paint=textureGrad(map,coord,dFdx(repeatUV)*vec2(.25,.5),dFdy(repeatUV)*vec2(.25,.5));
     if(part>7.5){
       // Glass curtain walls, stone spandrels and arched windows share the city atlas draw call.
@@ -140,11 +141,39 @@ function architecture(map) {
       vec3 glass=mix(border,lighted,pane);
       glass=mix(glass,border*.75,pane*(1.-smoothstep(.008,.027+fw.x,abs(a.x)))*.8);
       glass*=1.-.26*(1.-smoothstep(.34,.486,abs(a.y-.453)));
+      vec3 panes=textureGrad(map,vec2((2.+f.x)*.25,.431+f.y*.564),dFdx(repeatUV)*vec2(.25,.56),dFdy(repeatUV)*vec2(.25,.56)).rgb;
+      vec3 marble=textureGrad(map,vec2((1.+f.x)*.25,.431+f.y*.564),dFdx(repeatUV)*vec2(.25,.56),dFdy(repeatUV)*vec2(.25,.56)).rgb;
+      float towers=sin(facePoint.x*.047+facePoint.z*.021)*.024+.036*smoothstep(9.,98.,facePoint.y);
+      glass=landmark?mix(glass,marble*vec3(1.25,1.32,1.43),.72):mix(glass,panes*vec3(.8,1.1,1.24)+towers,.39);
       paint=vec4(glass,1.);
     }
-    diffuseColor*=paint;
+    float h=facePoint.y;
+    float occlusion=.89+.14*smoothstep(6.,29.,h);
+    vec2 wallUv=vec2(facePoint.x+.615*facePoint.z,h)*.255;
+    vec3 weather=texture2D(brickLayer,wallUv).rgb;
+    if(part>7.5){
+      float sheen=clamp(abs(dot(normalize(cameraPosition-facePoint),vec3(.2,.92,.27))),0.,1.);
+      float reflection=smoothstep(-.3,.35,sin(h*.071+facePoint.z*.031)*.34+sheen);
+      vec3 patina=vec3(.74,.80,.88)+weather;
+      paint.rgb=mix(paint.rgb*patina,paint.rgb*(.86+.22*reflection)+vec3(.026,.040,.078)*reflection,step(part,10.5));
+    }
+    diffuseColor.rgb*=paint.rgb*occlusion;
 
   `,
+      )
+    shader.uniforms.dayAmount = sun
+    shader.uniforms.brickLayer = { value: texture('masonry') }
+    shader.fragmentShader =
+      'uniform float dayAmount; uniform sampler2D brickLayer;\n' +
+      shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `
+      float indoors=1.-smoothstep(.06,.4,dayAmount);
+      vec3 lamp=diffuseColor.rgb;
+      float mask=step(.082,lamp.r)*smoothstep(.02,.19,lamp.r-lamp.b);
+      outgoingLight+=indoors*lamp*mask*vec3(1.9,1.41,.77);
+      #include <opaque_fragment>
+    `,
       )
   }
   return m
@@ -160,13 +189,11 @@ function roadSkin() {
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `
-    vec2 grid=pt.xz;
-    float hash=fract(3532.236*sin(dot(floor(grid*28.),vec2(17.75,52.63))));
-    outgoingLight*=.83+.32*hash;
-    outgoingLight+=vec3(.058,.10,.14)*pow(1.-abs(normalize(cameraPosition-pt).y),4.);
+    outgoingLight=mineral(pt,outgoingLight,diffuseColor.rgb);
     #include <opaque_fragment>
    `,
       )
+    streetSurface(shader)
   }
   return m
 }
@@ -250,7 +277,11 @@ function groundSheet(tile, coarse) {
           X = startX + (vx * (j + 1)) / n,
           Z = startZ + (vz * (j + 1)) / n
         const way = width < 6
-        if (!coarse && !way) ribbon(street, h, x, z, X, Z, width * 0.5 + 1.82, 0.036, '#b4aa99', 0, 0.64)
+        if (!coarse && !way) {
+          ribbon(street, h, x, z, X, Z, width * 0.5 + 1.82, 0.036, '#b4b2a7', 0, 0.64)
+          for (const dir of [-1, 1])
+            ribbon(mark, h, x, z, X, Z, 0.088, 0.123, '#a49b8c', dir * (width * 0.5 + 0.09))
+        }
         ribbon(street, h, x, z, X, Z, width * 0.5, 0.083, way ? '#a19586' : '#555961', 0, 0.43)
         if (!coarse && !way) {
           if (width >= 10)
@@ -262,7 +293,9 @@ function groundSheet(tile, coarse) {
       }
     }
   }
-  return [shape.mesh(flat), street.mesh(asphalt), mark.mesh(stripe)]
+  const layers = [shape.mesh(flat), street.mesh(asphalt), mark.mesh(stripe)]
+  for (const mesh of layers) if (mesh) mesh.layers.set(1)
+  return layers
 }
 function houses(tile, material, lod) {
   const walls = new Sheet(),
@@ -338,15 +371,43 @@ function houses(tile, material, lod) {
           if (sum < 0) walls.indices.push(i, i + 1, i + 2, i, i + 2, i + 3)
           else walls.indices.push(i, i + 2, i + 1, i, i + 3, i + 2)
         }
-        const bottom = total >= 12 ? base + 7.2 : high
-        section(base, bottom, true, cityHall ? 12 : mid ? 9 + (style % 3) : style + 1, 1)
+        const bottom = total >= 9 ? base + 5.7 : high
+        const shop =
+          mid && width > 5
+            ? 1 + Math.floor((salt * 17 + Math.abs(Math.floor(x * 0.4 + z * 0.12))) % 4)
+            : style + 1
+        section(base, bottom, true, cityHall ? 12 : width < 2.5 && total > 9 ? 10 : shop, 1)
+        if (!lod && width >= 6 && area > 90 && total > 8 && a === polygon[0]) {
+          const theta = Math.atan2(z - Z, X - x),
+            centerX = (x + X) * 0.5,
+            centerZ = (z + Z) * 0.5
+          const color = shop === 3 ? '#1e2f38' : shop === 2 ? '#9c8b74' : shop === 1 ? '#4b4241' : '#554033'
+          units.push([centerX, bottom - 0.08, centerZ, width + 0.08, 0.23, 0.49, color, theta])
+          units.push([centerX, high - 0.19, centerZ, width + 0.18, 0.4, 0.66, color, theta])
+          units.push([centerX, high + 0.1, centerZ, width + 0.28, 0.18, 0.7, '#b0a99d', theta])
+          if (mid && width > 8) {
+            const count = Math.max(1, Math.round(width / 8))
+            for (let n = 0; n <= count; n++) {
+              const u = n / count
+              const xx = x + (X - x) * u,
+                zz = z + (Z - z) * u
+              units.push([xx, base + 2.65, zz, 0.3, 5.9, 0.57, color, theta])
+              units.push([xx, base + 0.41, zz, 0.53, 1.07, 0.62, '#453d34', theta])
+            }
+            if (shop !== 3) {
+              const fabric = ['', '#164037', '#6c2c2a', '#2d332e', '#967039'][shop]
+              units.push([centerX, base + 3.53, centerZ, width, 0.19, 1.87, fabric, theta])
+              units.push([centerX, base + 3.67, centerZ, width + 0.04, 0.04, 1.94, '#e2c699', theta])
+            }
+          }
+        }
         if (bottom < high)
           section(
             bottom,
             high,
             false,
-            cityHall ? 12 : h > 24 ? 9 + (style % 3) : style + 5,
-            Math.max(1, Math.round((high - bottom) / 7.9)),
+            cityHall ? 12 : h > 48 ? 9 + (style % 3) : style + 5,
+            Math.max(1, Math.round((high - bottom) / 6.85)),
           )
       }
     }
@@ -531,30 +592,174 @@ function instances(geo, items) {
   field.receiveShadow = true
   return field
 }
+function streetSigns(labels) {
+  const names = [...new Set(labels.map((o) => o.name))]
+  if (!names.length) return null
+  const surface = document.createElement('canvas')
+  surface.width = 512
+  const rows = Math.ceil(names.length / 2)
+  surface.height = rows * 56
+  const ctx = surface.getContext('2d')
+  ctx.fillStyle = '#085748'
+  ctx.fillRect(0, 0, surface.width, surface.height)
+  names.forEach((name, i) => {
+    const x = (i % 2) * 256,
+      y = Math.floor(i / 2) * 56
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.strokeStyle = '#f5ecd2'
+    ctx.lineWidth = 2
+    ctx.strokeRect(3, 3, 250, 50)
+    ctx.fillStyle = '#fffbe6'
+    ctx.textAlign = 'center'
+    ctx.font = 'bold 32px sans-serif'
+    ctx.fillText(name, 128, 39, 232)
+    ctx.restore()
+  })
+  const map = new T.CanvasTexture(surface)
+  map.colorSpace = T.SRGBColorSpace
+  map.anisotropy = 4
+  const pos = [],
+    uv = [],
+    idx = []
+  for (const { x, y, z, angle, name } of labels) {
+    const a = Math.sin(angle),
+      b = Math.cos(angle)
+    const base = names.indexOf(name),
+      tx = (base % 2) * 0.5,
+      ty = 1 - Math.floor(base / 2) / rows
+    for (const side of [-1, 1]) {
+      const j = pos.length / 3
+      for (const [u, v] of [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+      ]) {
+        const w = (u - 0.5) * 1.91
+        pos.push(x + side * (w * b + 0.046 * a), y + (v - 0.5) * 0.417, z + side * (-w * a + 0.046 * b))
+        uv.push(tx + 0.5 * u, ty + (v - 1) / rows)
+      }
+      idx.push(j, j + 1, j + 2, j, j + 2, j + 3)
+    }
+  }
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  g.setIndex(idx)
+  const m = new T.MeshBasicMaterial({ map })
+  m.userData.tileMap = true
+  return new T.Mesh(g, m)
+}
+function signalHeads(bulbs) {
+  if (!bulbs.length) return null
+  const unit = instances(new T.CylinderGeometry(1, 1, 1, 12).rotateX(Math.PI * 0.5), bulbs)
+  unit.material.dispose()
+  unit.material = new T.MeshBasicMaterial()
+  unit.castShadow = false
+  unit.material.onBeforeCompile = (shader) => {
+    shader.uniforms.signalTime = time
+    shader.vertexShader =
+      'uniform float signalTime;\n' +
+      shader.vertexShader.replace(
+        '#include <color_vertex>',
+        `
+    #include <color_vertex>
+    #ifdef USE_INSTANCING_COLOR
+      float phase=mod(signalTime+(instanceColor.g>.5?0.:13.),26.);
+      float state=phase<11.?2.:(phase<13.?1.:0.);
+      float lens=floor(instanceColor.r*3.+.01);
+      vec3 glow=state<.5?vec3(1.,.031,.006):state<1.5?vec3(1.,.49,.019):vec3(.064,.96,.37);
+      vColor.rgb=abs(lens-state)<.1?glow:vec3(.014,.02,.018);
+    #endif
+   `,
+      )
+  }
+  return unit
+}
+
 function dressing(tile, lod) {
+  const labels = [],
+    bulbs = []
   const g = new T.Group(),
     r = random((tile.x + 512) * 1373 + (tile.z + 400) * 771)
   const foliage = [],
     posts = [],
     details = []
   const green = tile.buildings.length < 200
+  const crossings = new Map()
+  if (!lod)
+    for (const { width, name, pts: a } of tile.roads) {
+      if (width < 7) continue
+      for (const i of [0, a.length - 2]) {
+        const id = Math.round(a[i]) + ',' + Math.round(a[i + 1])
+        if (!crossings.has(id)) crossings.set(id, [])
+        crossings
+          .get(id)
+          .push({ name, x: a[i], z: a[i + 1], u: a[i ? i - 2 : 2], v: a[(i ? i - 2 : 2) + 1], width })
+      }
+    }
+  for (const group of crossings.values()) {
+    if (group.length < 3 || !group.some((q) => q.width >= 10)) continue
+    for (const { x, z, u, v, width, name } of group) {
+      const len = Math.hypot(u - x, v - z)
+      if (len < 0.5) continue
+      const dx = (u - x) / len,
+        dz = (v - z) / len
+      const left = width * 0.5 + 0.82
+      const y = elevation(tile, x, z),
+        angle = Math.atan2(dx, dz)
+      const add = (offset, up, w, h, d, c) =>
+        details.push([x + dx * 7.82 - dz * offset, y + up, z + dz * 7.82 + dx * offset, w, h, d, c, angle])
+      const pole = '#303a3c'
+      add(left, 2.91, 0.129, 5.87, 0.129, pole)
+      add(left, 0.47, 0.33, 0.98, 0.32, pole)
+      add(left, 4.35, 0.155, 1.36, 0.155, '#a59e88')
+      add(left * 0.53, 5.75, left, 0.131, 0.158, pole)
+      add(left * 0.32, 5.1, 0.44, 1.34, 0.38, '#dfa42a')
+      add(left * 0.32, 5.1, 0.348, 1.195, 0.404, '#151a1e')
+      const north = Math.abs(dz) > 0.65
+      for (let n = 0; n < 3; n++) {
+        bulbs.push([
+          x + dx * 7.82 - dz * left * 0.32,
+          y + 5.46 - n * 0.36,
+          z + dz * 7.82 + dx * left * 0.32,
+          0.113,
+          0.113,
+          0.454,
+          new T.Color(n / 3, north ? 1 : 0, 1),
+          angle,
+        ])
+        add(left * 0.32, 5.605 - n * 0.36, 0.252, 0.047, 0.65, '#182527')
+      }
+      const cross = group.find((q) => q.name && q.name !== name)
+      if (cross)
+        labels.push({
+          x: x + dx * 7.82 - dz * left,
+          y: y + 3.7,
+          z: z + dz * 7.82 + dx * left,
+          angle,
+          name: cross.name.toUpperCase(),
+        })
+      add(left, 3.7, 1.84, 0.356, 0.075, '#126653')
+      add(left, 3.9, 1.89, 0.027, 0.091, '#dedbcb')
+      add(left, 3.49, 1.89, 0.027, 0.091, '#dedbcb')
+      if (width > 10) {
+        add(left, 1.95, 0.49, 0.72, 0.38, pole)
+        add(left, 1.95, 0.27, 0.32, 0.41, '#edbd83')
+      }
+    }
+  }
   function tree(x, z) {
-    const y = elevation(tile, x, z),
-      w = 1.44 + r() * 1.26
-    posts.push([x, y + w, z, 0.19, w * 2, 0.22, '#57402e'])
-    for (let i = 0; i < 4; i++)
-      foliage.push([
-        x + (r() - 0.5) * w,
-        y + w * (2.06 + r() * 0.53),
-        z + (r() - 0.5) * w,
-        w * 0.88,
-        w * 0.78,
-        w * 0.79,
-        (Math.round(x + z) % 3 === 0
-          ? ['#87382e', '#bc4c2d', '#e98a26', '#ffba46']
-          : ['#286858', '#518445', '#729c39', '#b3ba3b'])[i],
-        r() * 4,
-      ])
+    const height = 6.8 + r() * 4.6
+    foliage.push([
+      x,
+      elevation(tile, x, z),
+      z,
+      height,
+      r() * 3.14,
+      r() > 0.83 ? '#ffc961' : r() > 0.42 ? '#c9e492' : '#a1c8a0',
+    ])
   }
   if (lod < 2) {
     for (const { width, pts: a } of tile.roads) {
@@ -563,14 +768,23 @@ function dressing(tile, lod) {
           dz = a[i + 1] - a[i - 1],
           len = Math.hypot(dx, dz)
         if (len < 13 || width < 6) continue
-        for (let k = 6; k < len; k += green ? 24 : 34) {
+        for (let k = 6; k < len; k += green ? 22 : 21) {
           const off = (width * 0.5 + 0.84) * (r() > 0.5 ? 1 : -1)
           const x = a[i - 2] + (dx * k) / len + (off * dz) / len,
             z = a[i - 1] + (dz * k) / len - (off * dx) / len
-          if (r() > 0.45) tree(x, z)
+          if (
+            tile.buildings.some(
+              (b) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && contained(x, z, b.polygon),
+            )
+          )
+            continue
+          if (r() > 0.36) tree(x, z)
           else if (!lod) {
             const y = elevation(tile, x, z)
-            posts.push([x, y + 2.64, z, 0.128, 5.38, 0.128, '#253e46'])
+            posts.push([x, y + 0.49, z, 0.24, 0.96, 0.24, '#243035'])
+            posts.push([x, y + 5, z, 0.22, 0.24, 0.22, '#29323f'])
+            posts.push([x, y + 5.72, z, 0.18, 0.19, 0.18, '#304040'])
+            posts.push([x, y + 2.64, z, 0.096, 5.38, 0.096, '#253e46'])
             details.push([x, y + 5.22, z, 0.57, 0.64, 0.56, '#ffe0a3'])
             details.push([x, y + 5.61, z, 0.7, 0.16, 0.7, '#1a323d'])
           }
@@ -596,14 +810,17 @@ function dressing(tile, lod) {
           tree(x, z)
       }
   }
+  if (labels.length) g.add(streetSigns(labels))
+  if (bulbs.length) g.add(signalHeads(bulbs))
   if (posts.length) g.add(instances(new T.CylinderGeometry(0.76, 1, 1, 6), posts))
   if (details.length) g.add(instances(new T.BoxGeometry(), details))
-  if (foliage.length) g.add(instances(new T.SphereGeometry(1, lod ? 5 : 7, lod ? 3 : 5), foliage))
+  if (foliage.length) g.add(trees(foliage))
   return g
 }
 const disposePiece = (group) => {
   group.removeFromParent()
   group.traverse((m) => {
+    if (m.material?.userData?.tileMap) m.material.map.dispose()
     if (m.geometry) m.geometry.dispose()
     if (m.isInstancedMesh) m.dispose()
     if (m.material && !m.material.userData?.persistent) m.material.dispose()
@@ -764,13 +981,15 @@ export function streetLife(world, s, dt) {
     }
     const side = seed % 2 ? 1 : -1
     const v = sample((seed * 7.3 + t * (5.7 + (seed % 6))) % length, side, width * 0.224)
+    v.id = seed
+    v.speed = 5.7 + (seed % 6)
     const d = dist(v, p)
     if (!s.run && d > 6 && d < (world.small ? 78 : 140) && !solidAt(s.tiles, v.x, v.z)) {
       world.vehicle(
         v,
         [0x9eaeb2, 0x153647, 0x2d6577, 0x902e35, 0xd8ba82, 0xf1d7aa][seed % 6],
         10,
-        world.philly.ground(v) + 0.12,
+        world.philly.ground(v) + 0.09,
       )
     }
     if (s.flying || walkers >= (world.small ? 2 : 4)) continue

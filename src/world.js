@@ -1,3 +1,6 @@
+import { Weather } from './weather.js'
+import { Fleet, Showroom, fleet, finishes, traffic, createVehicle } from './motor.js'
+import { lighting, sun, time, rain } from './surfaces.js'
 import { Philly, streetLife } from './philadelphia.js'
 import { Highlands } from './highlands.js'
 import { solidAt, roadPoint, town, nearestPlace, elevation } from './region.js'
@@ -91,6 +94,10 @@ function actor(id) {
       node.castShadow = true
       node.receiveShadow = true
       node.material = node.material.clone()
+      if (id === 0 && node.material.map && node.material.map.anisotropy !== 8) {
+        node.material.map.anisotropy = 8
+        node.material.map.needsUpdate = true
+      }
       if (id >= 3) {
         node.material.roughness = 0.79
         node.material.metalness = 0.05
@@ -124,43 +131,6 @@ function actor(id) {
       })
     },
   }
-}
-const cars = new Map()
-function carModel(id, color) {
-  const key = id + '-' + color
-  if (!cars.has(key)) {
-    const g = library.get(id).value.scene
-    g.updateMatrixWorld(true)
-    const geos = []
-    g.traverse((m) => {
-      if (!m.isMesh) return
-      const geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()
-      geo.applyMatrix4(m.matrixWorld)
-      const c = /paint|van_body/i.test(m.material.name) ? new T.Color(color) : m.material.color.clone()
-      if (/glass/i.test(m.material.name)) c.setHex(0x234b68)
-      if (/head/i.test(m.material.name)) c.setHex(0xffeaa9)
-      if (/tail/i.test(m.material.name)) c.setHex(0xff3221)
-      const rgb = []
-      for (let i = 0; i < geo.attributes.position.count; i++) {
-        const height = geo.attributes.position.getY(i)
-        const shine = /glass/i.test(m.material.name) ? Math.max(0, (height - 0.87) * 0.55) : 0
-        rgb.push(c.r + shine * 0.47, c.g + shine * 0.81, c.b + shine)
-      }
-      for (const key of Object.keys(geo.attributes))
-        if (!['position', 'normal'].includes(key)) geo.deleteAttribute(key)
-      geo.setAttribute('color', new T.Float32BufferAttribute(rgb, 3))
-      geos.push(geo)
-    })
-    const geo = T.mergeGeometries(geos)
-    geos.forEach((g) => g.dispose())
-    const car = new T.Mesh(
-      geo,
-      new T.MeshStandardMaterial({ side: T.DoubleSide, vertexColors: true, roughness: 0.39, metalness: 0.13 }),
-    )
-    car.castShadow = true
-    cars.set(key, car)
-  }
-  return cars.get(key)
 }
 export class World {
   constructor(canvas) {
@@ -218,7 +188,8 @@ export class World {
     this.blocks = new Blocks(this.town)
     this.people = []
     this.props = []
-    this.transit = []
+    this.motor = null
+    this.weather = new Weather(this.scene)
     this.vfx = []
     this.labels = []
   }
@@ -244,20 +215,35 @@ export class World {
     }
     return this.harbor
   }
+  async prepareCars() {
+    if (!this.studio) {
+      const [env] = await Promise.all([
+        lighting(),
+        ...fleet.map(async (id) => {
+          const a = asset(id)
+          a.value = await a
+        }),
+      ])
+      this.studio = new Showroom(library, env)
+    }
+  }
   async prepareFilm() {
     if (this.film) return
     await Promise.all([
       this.showcase(),
-      ...[9, 11].map(async (id) => {
+      ...[9, 'van'].map(async (id) => {
         const a = asset(id)
         a.value = await a
       }),
     ])
-    if (!this.film) this.film = new Film(this.harbor, actor, carModel(11, 0x374354).clone())
+    if (!this.film)
+      this.film = new Film(this.harbor, actor, createVehicle(library.get('van').value, 'van', await lighting()))
   }
   async load(s, current = () => true) {
-    const ids = new Set([0, 1, 2, 3, 4, 10, ...venueArt(s)])
-    if (s.k === 'L') ids.add(11)
+    const ids = new Set([0, 1, 2, 3, 4, ...venueArt(s)])
+    const street = !s.ridge && !s.walls
+    if (street) for (const m of fleet) ids.add(m)
+
     if (s.job.id === 44) {
       ids.add(0)
       ids.add(1)
@@ -270,7 +256,10 @@ export class World {
         a.value = await a
       }),
     )
-    if (!s.walls && !s.ridge) this.blocks.art = (await loadBrick()).image
+    if (street) {
+      this.blocks.art = (await loadBrick()).image
+      if (!this.motor) this.motor = new Fleet(this.scene, library, await lighting())
+    }
     if (!current()) return
     if (s.metro) {
       if (!this.philly) this.philly = new Philly(await loadBrick())
@@ -280,6 +269,15 @@ export class World {
       s.p.alt = 136
       s.flying = true
       s.climb = 136
+      if (s.startDriving) {
+        s.view = s.p.yaw = s.lastSafe.yaw
+        s.p.alt = 0
+        s.flying = false
+        s.car = true
+        s.parked = []
+        s.orbit = -0.57
+        s.returnView = 1.9
+      }
       this.scene.add(this.philly.group)
     }
     if (s.ridge && !this.hills) {
@@ -320,14 +318,17 @@ export class World {
     const s = this.s,
       night = s.night
     this.camera.far = s.metro ? 1050 : 455
+    this.camera.updateProjectionMatrix()
     this.sky.scale.setScalar(s.metro ? 2.8 : 1)
     this.sky.material.uniforms.noon.value = night ? 0 : 1
-    this.sky.material.uniforms.urban.value = s.metro ? 1 : 0
+    this.weather.clear()
     this.scene.fog = new T.FogExp2(night ? 0x255974 : 0x88b6bc, this.small ? 0.0158 : 0.012)
     this.light.intensity = night ? 1.55 : 1.9
     this.sun.intensity = night ? 1.95 : 2.35
     this.sun.color.setHex(night ? 0x99ccff : 0xffdfbc)
-    this.sun.castShadow = !!(s.ridge || s.metro) && !this.small
+    this.sun.castShadow = !s.walls && !night
+    this.sun.shadow.mapSize.setScalar(this.small ? 768 : 1536)
+    this.sky.material.uniforms.urban.value = s.ridge ? 0 : 1
     this.sun.position.set(5, 7, 3)
     this.sun.target.position.set(0, 0, 0)
     if (s.ridge || s.metro) {
@@ -335,7 +336,23 @@ export class World {
       this.sun.intensity = 2.35
       this.light.color.setHex(0xe3f5ff)
       this.light.groundColor.setHex(0xeac59c)
-      this.scene.fog = new T.FogExp2(s.metro ? 0xabccdc : 0x93c3db, s.metro ? 0.00305 : 0.0056)
+      this.scene.fog = new T.FogExp2(s.metro ? 0xabc2d1 : 0x93c3db, s.metro ? 0.00245 : 0.0056)
+      if (s.metro && s.condition === 1) {
+        this.scene.fog = new T.FogExp2(0xdba684, 0.0031)
+        this.sun.color.setHex(0xffab62)
+        this.sun.intensity = 3.7
+        this.light.color.setHex(0xb6cee9)
+        this.light.groundColor.setHex(0xf9a079)
+        this.light.intensity = 1.09
+      }
+      if (s.metro && s.condition === 2) {
+        this.scene.fog = new T.FogExp2(0x12243b, 0.0059)
+        this.light.color.setHex(0x7ca4cc)
+        this.light.groundColor.setHex(0x554d65)
+        this.light.intensity = 0.84
+        this.sun.intensity = 0.63
+        this.sun.color.setHex(0x93bbff)
+      }
     } else {
       this.light.color.setHex(0xfff6f1)
       this.light.groundColor.setHex(0xd2c3cd)
@@ -370,20 +387,32 @@ export class World {
     a.show(p, dt, motion, speed, y + 0.16, tint, size, elapsed)
     return a.root
   }
-  vehicle(p, color, id = 10, height = 0.045) {
-    let a = this.transit[this.cars++],
-      car = carModel(id, color)
-    if (!a) {
-      a = car.clone()
-      this.scene.add(a)
-      this.transit.push(a)
-    }
-    a.visible = true
-    a.material = car.material
-    a.geometry = car.geometry
-    place(a, p, height)
-    this.disc(p, 1.55, 0x071326, 0.49, height + 0.028)
-    return a
+  vehicle(p, color, id = 10, height = -0.047) {
+    const s = this.s
+    const main = p === s.p,
+      selected = fleet[s.save.model || 0]
+    const model =
+      id === 11
+        ? 'van'
+        : main || s.parked?.includes(p)
+          ? selected
+          : p === s.rival
+            ? 'clubsport'
+            : p.kind || traffic[Math.abs(Math.floor(p.id ?? color)) % traffic.length]
+    if (main || s.parked?.includes(p)) color = finishes[s.save.ride]
+    const a = Math.sin(p.yaw || 0),
+      b = -Math.cos(p.yaw || 0)
+    const ground = (x, z) => this.philly.ground({ x, z })
+    const slope =
+      s.metro && main
+        ? [
+            -Math.atan(
+              (ground(p.x + a * 1.32, p.z + b * 1.32) - ground(p.x - a * 1.32, p.z - b * 1.32)) / 2.64,
+            ),
+            Math.atan((ground(p.x + b * 0.8, p.z - a * 0.8) - ground(p.x - b * 0.8, p.z + a * 0.8)) / 1.6),
+          ]
+        : [0, 0]
+    return this.motor.car(model, color, p, main, this.delta, s.night, height, slope)
   }
   prop(geometry, material, x, y, z, w, h, d) {
     let m = this.props[this.count++]
@@ -430,35 +459,54 @@ export class World {
     const city = this.philly,
       p = s.p,
       c = this.camera,
-      view = s.view,
+      view = s.view + (s.orbit || 0),
       A = Math.sin(view),
       B = -Math.cos(view)
     city.stream(s)
     const ground = city.ground(p),
       flying = s.flying
     city.horizon.position.set(p.x, ground - 55, p.z)
-    let back = flying ? 8 : s.car ? 7.6 : 4.2
-    if (!flying) while (back > 1 && solidAt(s.tiles, p.x - back * A, p.z - back * B)) back -= 0.32
-    const up = flying ? 4.85 : s.car ? 3.7 : 2.25,
+    const narrow = innerWidth / innerHeight < 0.94
+    const velocity = s.car ? clamp(Math.abs(p.speed) / 34, 0, 1) : 0
+    const tall = s.car && [3, 4, 6].includes(s.save.model)
+    let back = flying
+      ? 8
+      : s.car
+        ? (narrow ? 7.62 : 6.35) +
+          velocity * 0.98 +
+          (narrow ? Math.abs(Math.sin(s.orbit || 0)) * 3.35 : 0) +
+          (tall ? 0.88 : 0)
+        : 4.15
+    if (!flying)
+      while (back > (s.car ? 3.65 : 1) && solidAt(s.tiles, p.x - back * A, p.z - back * B)) back -= 0.32
+    const up = flying
+        ? 4.85
+        : s.car
+          ? (narrow ? 2.61 : 2.04) + velocity * 0.71 + (tall ? 0.91 : 0) + (s.polar || 0)
+          : 2.13,
       focus = ground + p.alt + p.y
     s.camY = s.camY === undefined ? focus : s.camY + (focus - s.camY) * Math.min(1, dt * 9)
     if (flying) s.camY = Math.max(focus - 1.3, s.camY)
     c.position.set(p.x - back * A, s.camY + up + (options.high ? 2.25 : 0), p.z - back * B)
-    c.lookAt(p.x + A * (flying ? 12 : 2), s.camY + (flying ? -1.63 : 1.12), p.z + B * (flying ? 12 : 2))
-    c.fov = flying ? 67 : s.car ? 64 : 60
+    c.lookAt(
+      p.x + A * (flying ? 12 : 2),
+      s.camY + (flying ? -1.63 : s.car ? (narrow ? 1.69 : 1.38) + (tall ? 0.67 : 0) : 1.16),
+      p.z + B * (flying ? 12 : 2),
+    )
+    c.fov = flying ? 67 : s.car ? (narrow ? 63 : 51) + velocity * 9 + (p.nitro ? 5 : 0) : 58
     c.updateProjectionMatrix()
     c.updateMatrixWorld()
     this.sky.position.copy(c.position)
     this.sky.material.uniforms.time.value = s.t
     this.dust.position.set(p.x, ground, p.z)
     this.dust.material.uniforms.time.value = s.t
-    this.sun.position.set(p.x - 24, ground + 46, p.z - 26)
+    this.sun.position.set(p.x - 24, ground + (s.condition === 1 ? 14 : 46), p.z - 26)
     this.sun.target.position.set(p.x, ground, p.z)
     this.footShadow.position.set(p.x, ground + 0.151, p.z)
     this.footShadow.visible = !s.car && !flying
     this.poolLight.visible = false
     if (s.car) {
-      this.vehicle(p, [0xff4729, 0x02a6e6, 0xffb531, 0x06c893][s.save.ride], 10, ground + 0.12)
+      this.vehicle(p, [0xff4729, 0x02a6e6, 0xffb531, 0x06c893][s.save.ride], 10, ground + 0.095)
     } else if (flying) {
       this.human(3, p, dt, 'Happy', 1.4, p.alt + ground + 0.07, 0x063950, 1.36)
       this.disc({ x: p.x, z: p.z }, 0.98, blue, 0.78, p.alt + ground + 0.12, true)
@@ -485,7 +533,7 @@ export class World {
         1.27,
         p.y + ground - 0.028,
       )
-      for (const v of s.parked) if (dist(v, p) < 96) this.vehicle(v, 0xf44e36, 10, city.ground(v) + 0.12)
+      for (const v of s.parked) if (dist(v, p) < 96) this.vehicle(v, 0xf44e36, 10, city.ground(v) + 0.095)
       if (s.hero !== 3)
         this.human(
           3,
@@ -519,13 +567,32 @@ export class World {
       this.label(s.pin, h + (s.run ? 5 : 15), s.pin.name || 'Waypoint')
     }
     for (let i = this.count; i < this.props.length; i++) this.props[i].visible = false
-    for (let i = this.cars; i < this.transit.length; i++) this.transit[i].visible = false
+    this.weather.draw(this, s, ground, options)
     this.gl.render(this.scene, c)
   }
   draw(s, dt, options) {
     this.labels = []
     this.count = 0
-    this.cars = 0
+    this.motor?.begin()
+    this.delta = dt
+    time.value = options.still ? 0 : s.t
+    if (s.metro && (s.condition ?? -1) !== (options.weather || 0)) {
+      s.condition = options.weather || 0
+      s.night = s.condition === 2
+      this.effects()
+    }
+    sun.value = s.night ? 0.07 : s.metro ? (s.condition === 1 ? 0.49 : 0.94) : 1
+    rain.value = s.night ? 0.82 : 0.36
+    if (s.car) {
+      if (s.returnView > 0) s.returnView -= dt
+      if (!s.dragView && (s.returnView <= 0 || Math.abs(s.p.speed) > 1.1)) {
+        s.orbit = (s.orbit || 0) * Math.exp(-dt * 4.8)
+        s.polar = (s.polar || 0) * Math.exp(-dt * 4.8)
+      }
+    } else {
+      s.orbit = s.polar = 0
+      s.dragView = false
+    }
     this.people.forEach((a) => {
       a.used = false
       a.root.visible = false
@@ -539,10 +606,17 @@ export class World {
     if (this.night !== s.night) this.effects()
     this.stage?.animate(options.still ? 0 : s.t)
     if (this.town.visible) this.blocks.update(p, s.night, this.small, s.roam ? districtOf(p) : s.zone)
-    const [a, b] = dir(s.view)
-    let back = s.walls ? 6.8 : s.car ? 8.5 : battle ? 6.55 : 3.88
-    let elevation = s.walls ? 16 : s.car ? 4.75 : battle ? 5.82 : 2.2,
-      look = s.walls ? 0 : s.car ? 4.6 : battle ? 1.46 : 1.34
+    const [a, b] = dir(s.view + (s.orbit || 0))
+    const haul = s.k === 'L' || [3, 4, 6].includes(s.save.model)
+    let back = s.walls
+      ? 6.8
+      : s.car
+        ? (haul ? 7.6 : 6.4) + Math.min(1.1, Math.abs(p.speed) * 0.032)
+        : battle
+          ? 6.55
+          : 3.88
+    let elevation = s.walls ? 16 : s.car ? (haul ? 3.36 : 2.63) + (s.polar || 0) : battle ? 5.82 : 2.2,
+      look = s.walls ? 0 : s.car ? 3.1 : battle ? 1.46 : 1.34
     if (narrow) {
       back *= 1.2
       elevation *= 1.14
@@ -587,13 +661,22 @@ export class World {
       camera.position.x = clamp(camera.position.x, s.origin.x - 10, s.origin.x + 10)
       camera.position.z = clamp(camera.position.z, s.origin.z - 10, s.origin.z + 14)
     }
-    camera.lookAt(cx + a * look, s.walls ? 0 : s.car ? 0.72 : battle ? 0.6 : 1.18, cz + b * look)
-    let fov = (s.car ? 66 : battle || s.walls ? 60 : 55) + (narrow ? 8 : 0) + (p.nitro ? 6 : 0)
+    camera.lookAt(
+      cx + a * look,
+      s.walls ? 0 : s.car ? (haul ? 1.62 : 1.25) : battle ? 0.6 : 1.18,
+      cz + b * look,
+    )
+    let fov =
+      (s.car ? 55 + Math.min(7, Math.abs(p.speed) * 0.24) : battle || s.walls ? 60 : 55) +
+      (narrow ? 8 : 0) +
+      (p.nitro ? 6 : 0)
     if (camera.fov !== fov) {
       camera.fov = fov
       camera.updateProjectionMatrix()
     }
     camera.updateMatrixWorld()
+    this.sun.position.set(p.x - 23, 36, p.z - 19)
+    this.sun.target.position.set(p.x, 0, p.z)
     this.sky.position.copy(camera.position)
     this.sky.material.uniforms.time.value = s.t
     this.dust.position.set(p.x, 0, p.z)
@@ -617,36 +700,20 @@ export class World {
     if (s.car) {
       const m = this.vehicle(p, [0xff4729, 0x02a6e6, 0xffb531, 0x06c893][s.save.ride], s.k === 'L' ? 11 : 10)
       if (p.drift) m.rotation.y += angle(p.yaw - s.view) * 0.43
-      if (s.k !== 'L') {
-        for (const x of [-0.61, 0.61])
-          this.box(
-            p.x - 2.22 * a + x * b,
-            0.69,
-            p.z - 2.22 * b - x * a,
-            0.5,
-            0.18,
-            0.065,
-            0xff593a,
-          ).rotation.y = -p.yaw
-        this.box(p.x - 2.235 * a, 0.54, p.z - 2.235 * b, 0.42, 0.2, 0.07, 0xffefc6).rotation.y = -p.yaw
-        this.box(p.x - 2.18 * a, 0.32, p.z - 2.18 * b, 1.84, 0.095, 0.18, 0x17263b).rotation.y = -p.yaw
-      }
-      if (s.job.id < 12 || s.job.id === 44 || s.roam) {
+      // Momo rides on the dashboard and stays inside the canopy.
+      if ((s.job.id < 12 || s.job.id === 44 || s.roam) && s.k !== 'L' && !s.save.model) {
+        const [dx, dz] = dir(p.yaw)
         this.human(
           3,
-          { x: p.x - 0.42 * b + 0.11 * a, z: p.z + 0.42 * a + 0.11 * b, yaw: p.yaw },
+          { x: p.x + 0.29 * dz + 0.69 * dx, z: p.z - 0.29 * dx + 0.69 * dz, yaw: p.yaw },
           dt,
           'SeatHappy',
           1,
-          1.215,
+          0.575,
           0,
-          0.47,
+          0.29,
         )
       }
-      if (p.nitro)
-        for (const side of [-0.65, 0.65])
-          this.box(p.x - 2.7 * a + side * b, 0.49, p.z - 2.7 * b - side * a, 0.18, 0.23, 1.4, blue).rotation.y =
-            -p.yaw
     } else {
       let motion =
         p.attack > 0
@@ -930,7 +997,6 @@ export class World {
     }
     this.vfx = this.vfx.filter((q) => q.l > 0)
     for (let i = this.count; i < this.props.length; i++) this.props[i].visible = false
-    for (let i = this.cars; i < this.transit.length; i++) this.transit[i].visible = false
     this.gl.render(this.scene, camera)
   }
 }

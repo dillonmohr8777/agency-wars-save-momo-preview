@@ -1,3 +1,4 @@
+import { revs } from './fleet.js'
 // Small, original sequencer. All audio is generated locally after an input gesture.
 export class Sound {
   next = 0
@@ -49,7 +50,64 @@ export class Sound {
     }
     if (fx[t]) this.tone(...fx[t])
   }
+  quiet() {
+    const engine = this.engine
+    if (!engine || !this.running) return
+    const now = this.ctx.currentTime
+    engine.gain.gain.cancelScheduledValues(now)
+    engine.gain.gain.setTargetAtTime(0, now, 0.044)
+    this.running = false
+  }
+  drive(s) {
+    if (!s.car || this.muted || !this.ctx || document.hidden) {
+      this.quiet()
+      return
+    }
+    const ctx = this.ctx,
+      now = ctx.currentTime
+    if (!this.engine) {
+      const gain = ctx.createGain(),
+        lp = ctx.createBiquadFilter()
+      lp.type = 'lowpass'
+      lp.Q.value = 0.68
+      gain.gain.value = 0
+      lp.connect(gain).connect(ctx.destination)
+      const voices = []
+      for (const [harmonic, level] of [
+        [0.5, 0.33],
+        [1, 0.46],
+        [2, 0.16],
+        [3.007, 0.122],
+        [4.011, 0.09],
+        [6.005, 0.064],
+      ]) {
+        const voice = ctx.createOscillator(),
+          mix = ctx.createGain()
+        voice.type = harmonic < 1 ? 'sine' : 'triangle'
+        mix.gain.value = level
+        voice.connect(mix).connect(lp)
+        voice.start()
+        voices.push({ voice, harmonic })
+      }
+      this.engine = { gain, lp, voices }
+    }
+    this.running = true
+    const { rpm } = revs(s.p.speed),
+      { gain, lp, voices } = this.engine
+    const low = s.k === 'L' || s.save.model >= 3
+    const amount = Math.min(1, Math.abs(s.p.speed) / 25)
+    for (const { voice, harmonic } of voices)
+      voice.frequency.setTargetAtTime((((low ? 0.98 : 1.4) * rpm) / 60) * harmonic, now, 0.065)
+    lp.frequency.setTargetAtTime(175 + amount * 595 + (s.p.nitro ? 620 : 0), now, 0.1)
+    gain.gain.setTargetAtTime(
+      (low ? 0.068 : 0.061) * (0.41 + 0.69 * amount) * (s.p.braking ? 0.54 : 1),
+      now,
+      0.055,
+    )
+  }
+
   update(s, music, station = 0) {
+    this.drive(s)
     if (!this.ctx || this.muted || s.k === 'J') return
     const now = this.ctx.currentTime
     if (now < this.next) return
@@ -78,6 +136,5 @@ export class Sound {
       if ([0, 5, 7, 10, 14].includes(i % 16))
         this.tone(base * [4, 6, 4.76, 8, 6, 8, 4, 6][i % 8], 0.33, 0.018, 'sine')
     }
-    if (s.car && s.p.speed > 2) this.tone(48 + Math.abs(s.p.speed) * 2.4, 0.27, 0.024, 'triangle')
   }
 }

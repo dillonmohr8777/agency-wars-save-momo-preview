@@ -1,3 +1,4 @@
+import { texture, trees } from './surfaces.js'
 import * as T from '../vendor/three.js'
 import { altitude, pathCenter, lookouts } from './terrain.js'
 import { clamp, random } from './city.js'
@@ -47,16 +48,17 @@ function terrain(small) {
       'varying vec3 ground;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n ground=position;')
     shader.fragmentShader =
-      'varying vec3 ground;\n' +
+      'varying vec3 ground; uniform sampler2D landTexture;\n' +
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `
       float patches=sin(ground.z*1.3+sin(ground.x*1.2))*sin(ground.x*.63-ground.z*.29);
-      outgoingLight*=.91+.07*patches;
+      outgoingLight*=(.69+.11*patches+texture2D(landTexture,ground.xz*.22).rgb*1.87);
       outgoingLight+=vec3(.015,.024,.012);
       #include <opaque_fragment>
    `,
       )
+    shader.uniforms.landTexture = { value: texture('lawn') }
   }
   const mesh = new T.Mesh(g, mat)
   mesh.receiveShadow = true
@@ -488,6 +490,14 @@ function grove(small) {
     mass(new T.BoxGeometry(), poles),
     mass(new T.SphereGeometry(1, 5, 3), bulbs, true),
   )
+  const wild = []
+  for (let k = 0; k < 145; k++) {
+    const x = r() * 196 - 98,
+      z = r() * 158 - 89
+    if (Math.abs(x) < 12 || Math.abs(x - pathCenter(z)) < 5) continue
+    wild.push([x, altitude(x, z), z, 4 + r() * 7, r() * Math.PI, r() > 0.49 ? '#fff095' : '#bad784'])
+  }
+  group.add(trees(wild))
   return { group, time }
 }
 
@@ -642,7 +652,7 @@ export class Highlands {
         }
     }
     for (let i = world.count; i < world.props.length; i++) world.props[i].visible = false
-    for (const car of world.transit) car.visible = false
+
     gl.render(world.scene, c)
   }
 }

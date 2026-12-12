@@ -1,3 +1,4 @@
+import { fleet, models, finishes, paints } from './fleet.js'
 import { surveyBody, connectSurvey } from './atlas-ui.js'
 import { streetStop, nearestPlace } from './region.js'
 import { beginRun } from './street-run.js'
@@ -44,6 +45,7 @@ let storage = true,
   wasPad = false
 const input = new Input(onPress, () => {
   if (mode === 'play') pause()
+  sound.quiet()
   flush()
 })
 const slotKey = () => (slot ? saveSlotPrefix + '.' + slot : saveSlotPrefix)
@@ -99,6 +101,7 @@ const options = {
   autoNext: true,
   turnHelp: false,
   station: 0,
+  weather: 0,
   high: false,
   still: matchMedia('(prefers-reduced-motion: reduce)').matches,
   small: innerWidth < 760,
@@ -124,6 +127,7 @@ function persistMain() {
     mode !== 'play' &&
     !save.hero &&
     !save.ride &&
+    !save.model &&
     !save.lighter
   )
     return
@@ -188,6 +192,7 @@ function select(n, focus = true) {
   if (focus) list[point].focus({ preventScroll: false })
 }
 function render(id, content, cls = 'still', focus = 0) {
+  sound.quiet()
   if (mode === 'film' && id !== 'film') {
     film = null
     world?.film?.reset()
@@ -400,6 +405,7 @@ function creditsPage() {
     'Roll credits',
     credits.map(([a, b]) => line(a, b)).join('') +
       '<p>Every shop is open. Momo is free. Take the wheel or explore the city with him.</p>' +
+      '<p class="tiny"><a class="credit-link" href="./assets/VEHICLES.txt" target="_blank" rel="noopener">Vehicle and environment credits</a></p>' +
       primary('roam', 'Free ride') +
       back('title', 'Main menu'),
     'still',
@@ -477,6 +483,7 @@ function rideMomo() {
 
 const isEnd = () => save.mission === story.length
 function menu() {
+  workshop = null
   replaying = null
   preparePreview()
   model.active = false
@@ -501,6 +508,10 @@ function menu() {
       icon('bolt') +
       'Philadelphia &nbsp; / &nbsp; PA</div><div class="home"><div class="wordmark"><h1><b>AGENCY</b><b>WARS</b></h1><i class="flash"></i><div class="tape">SAVE MOMO</div></div><div class="main-menu">' +
       primary('story', entry) +
+      '<div class="drive-row">' +
+      btn('drive', icon('car') + 'Drive', 'menurow') +
+      btn('cars', 'Garage', 'menurow') +
+      '</div>' +
       [
         ['metro', 'go', 'Explore Philly'],
         ['roam', 'car', 'Free ride'],
@@ -569,6 +580,7 @@ function help() {
     ['Jab / heavy', 'J · K &nbsp; / &nbsp; X · Y'],
     ['Guard / dodge', 'L · X &nbsp; / &nbsp; RB · B'],
     ['Hype blast', 'F &nbsp; / &nbsp; RT'],
+    ['Driving camera', 'Drag on the street'],
     ['Fly or land in Philly', 'G &nbsp; / &nbsp; Y'],
     ['Climb or lower', 'Shift · L &nbsp; / &nbsp; A · RB'],
     ['Glide on Skyline Trail', 'Hold Space &nbsp; / &nbsp; A'],
@@ -660,6 +672,132 @@ function jobs(i = 0) {
     i,
   )
 }
+let workshop = null
+async function garageView() {
+  const origin = mode
+  if (origin === 'pause' && state?.k === 'L') {
+    toast('This delivery uses the cargo van.')
+    return
+  }
+  const key = ++version
+  workshop = { origin, choice: save.model, paint: save.ride, rotation: -0.74, grab: null, t: 0 }
+  panel('loading', 'Agency Wars', 'Opening the garage', back('title', 'Cancel'), 'over')
+  try {
+    const { World } = await import('./world.js')
+    if (key !== version) return
+    if (!world) {
+      world = new World(el('city'))
+      world.size(options.small)
+    }
+    await world.prepareCars()
+    if (version !== key) return
+    el('overlay').getContext('2d').clearRect(0, 0, innerWidth, innerHeight)
+    render(
+      'showroom',
+      '<div class="display-info"><div>' +
+        back('leavecars', 'Back') +
+        '</div><div class="series">Rafi’s Garage <i></i> Philadelphia</div></div>' +
+        '<div class="display-model"><small id="serial"></small><strong id="display-title"></strong></div>' +
+        '<div class="turntable" aria-label="Drag to rotate the vehicle"></div>' +
+        '<div class="display-tray"><div class="switcher">' +
+        btn('vehicleprev', icon('back'), 'cycle-model') +
+        '<div class="swatches">' +
+        finishes
+          .map((c, i) =>
+            btn(
+              'coat-' + i,
+              '<span style="background:#' +
+                c.toString(16).padStart(6, '0') +
+                '" aria-label="' +
+                paints[i] +
+                '"></span>',
+              'choice',
+            ),
+          )
+          .join('') +
+        '</div>' +
+        btn('vehiclenext', icon('go'), 'cycle-model') +
+        '</div>' +
+        '<div id="paint-label"></div>' +
+        primary('takecar', origin === 'title' ? 'Drive in Philly' : 'Use this car') +
+        '</div>',
+      'motorroom',
+    )
+    const stage = screen.querySelector('.turntable')
+    stage.onpointerdown = (e) => {
+      stage.setPointerCapture(e.pointerId)
+      workshop.grab = { x: e.clientX, t: workshop.rotation }
+    }
+    stage.onpointermove = (e) => {
+      if (workshop?.grab) workshop.rotation = workshop.grab.t + (e.clientX - workshop.grab.x) * 0.011
+    }
+    stage.onlostpointercapture = () => {
+      if (workshop) workshop.grab = null
+    }
+    showModel()
+  } catch (e) {
+    if (key !== version) return
+    console.error(e)
+    menu()
+    toast('Garage unavailable. Check your connection and try again.')
+  }
+}
+function showModel() {
+  const { choice, paint } = workshop
+  el('serial').textContent =
+    fmt(choice + 1) +
+    '   /   ' +
+    fmt(fleet.length) +
+    '    ·    ' +
+    ['Grand tourer', 'Track coupe', 'Muscle car', 'Sport utility', 'Pickup', 'Sedan', 'Panel van'][choice]
+  el('display-title').textContent = models[choice]
+  el('paint-label').textContent = (choice === 6 ? 'Fleet white' : paints[paint]) + '    /    Drag to rotate'
+  screen.querySelectorAll('.swatches button').forEach((o, i) => {
+    o.setAttribute('aria-label', paints[i])
+    o.disabled = choice === 6
+    o.classList.toggle('active', choice !== 6 && i === paint)
+  })
+}
+function leaveCars(take) {
+  const { choice, paint, origin } = workshop
+  workshop = null
+  if (take) {
+    save.model = choice
+    if (choice !== 6) save.ride = paint
+    flush()
+    if (mode === 'conflict') return
+  }
+  if (origin === 'title') {
+    if (!take) return menu()
+    side = null
+    replaying = null
+    state = null
+    roaming = 'drive'
+    return launch()
+  }
+  if (origin === 'pause') return take ? resume() : pause()
+  return garage()
+}
+let swing = null
+el('city').addEventListener('pointerdown', (e) => {
+  if (mode !== 'play' || !state?.car) return
+  el('city').setPointerCapture(e.pointerId)
+  swing = { state, id: e.pointerId, x: e.clientX, y: e.clientY, yaw: state.orbit || 0, pitch: state.polar || 0 }
+  state.dragView = true
+})
+el('city').addEventListener('pointermove', (e) => {
+  if (!swing || swing.id !== e.pointerId || swing.state !== state || mode !== 'play') return
+  state.orbit = swing.yaw + (e.clientX - swing.x) * 0.011
+  state.polar = Math.max(-1.09, Math.min(2.74, swing.pitch + (e.clientY - swing.y) * 0.012))
+})
+el('city').addEventListener('lostpointercapture', (e) => {
+  if (swing?.id === e.pointerId) {
+    swing.state.dragView = false
+    swing.state.returnView = 1.25
+    swing = null
+  }
+})
+
 function garage(pos = 0) {
   panel(
     'garage',
@@ -685,7 +823,8 @@ function garage(pos = 0) {
           .join(''),
       ) +
       '<p class="tiny">Heart adds health. Torque improves acceleration. Grit adds power. Coil boosts Momo. Grip protects cargo. Tempo widens the beat window.</p>' +
-      row('paint', 'Car color', ['Flame', 'Sky', 'Honey', 'Mint'][save.ride]) +
+      row('cars', 'Change car', models[save.model]) +
+      row('paint', 'Car color', save.model === 6 ? 'Fleet white' : paints[save.ride], save.model === 6) +
       back(),
     'still',
     true,
@@ -753,12 +892,16 @@ function pause() {
             : modes[state.k][1]) +
       '</p>' +
       primary('resume', 'Resume') +
+      (state.car && !replaying && state.k !== 'L' ? row('cars', 'Change car', models[save.model]) : '') +
       (state.roam === true && isEnd() && !state.car
         ? row('momo', state.hero === 3 ? 'Tag a founder' : 'Play as Momo', 'Free ride')
         : '') +
       wide(
-        row('map', state.metro ? 'Places & circuits' : 'Map', 'M', isPuzzle(state.k)) +
-          (state.roam && state.roam !== 'metro' ? row('metro', 'Explore Philly', 'Region') : '') +
+        (state.metro
+          ? row('weather', 'Sky & weather', ['Daylight', 'Sunset', 'Night rain'][options.weather])
+          : '') +
+          row('map', state.metro ? 'Places & circuits' : 'Map', 'M', isPuzzle(state.k)) +
+          (state.roam && !state.metro ? row('metro', 'Explore Philly', 'Region') : '') +
           (state.roam && state.roam !== 'trail' ? row('trail', 'Skyline Trail', 'Glide') : '') +
           (replaying ? '' : row('garage', 'Crew & garage', currency(save.coins))) +
           row('viewer', 'View crew', 'V') +
@@ -940,7 +1083,8 @@ function results() {
 function onSize() {
   resize()
   world?.size(options.small)
-  if (mode !== 'viewer' && state && state === world?.s && !isPuzzle(state.k)) world.draw(state, 0, options)
+  if (mode !== 'showroom' && mode !== 'viewer' && state && state === world?.s && !isPuzzle(state.k))
+    world.draw(state, 0, options)
 }
 function resume() {
   model.active = false
@@ -990,7 +1134,8 @@ async function launch() {
     state = s
     resume()
     flush()
-    if (s.metro) plus(input.touch ? 'Tap map to travel' : 'M · Travel and circuits   /   G · Land')
+    if (s.startDriving) plus(input.touch ? 'Hold Gas · Drag to look' : 'W · Accelerate   /   Drag to look')
+    else if (s.metro) plus(input.touch ? 'Tap map to travel' : 'M · Travel and circuits   /   G · Land')
     else if (s.ridge && s.roam) plus('Find all 12 signals · Hold jump to glide')
     else if (s.roam) plus('Find a car · Red zones start fights')
     if (s.walls) plus(s.k === 'U' ? 'Pulse near the gold bot' : 'Follow the gold dot')
@@ -1045,7 +1190,20 @@ function command(id) {
     roaming = false
     return brief()
   }
-  if (action === 'metro' || action === 'trail') {
+  if (action === 'weather' && state?.metro) {
+    options.weather = ((options.weather || 0) + 1) % 3
+    store(saveSlotPrefix + '.options', JSON.stringify(options))
+    return resume()
+  }
+  if (action === 'cars') return garageView()
+  if (mode === 'showroom' && workshop) {
+    if (action === 'leavecars' || action === 'takecar') return leaveCars(action === 'takecar')
+    if (action === 'vehicleprev') workshop.choice = (workshop.choice + fleet.length - 1) % fleet.length
+    if (action === 'vehiclenext') workshop.choice = (workshop.choice + 1) % fleet.length
+    if (action === 'coat') workshop.paint = n
+    return showModel()
+  }
+  if (action === 'drive' || action === 'metro' || action === 'trail') {
     flush()
     if (mode === 'conflict') return
     state = null
@@ -1233,6 +1391,14 @@ function command(id) {
 }
 function onPress(v, lane, pad = false) {
   sound.wake()
+  if (mode === 'showroom') {
+    if (v === 'left' || v === 'right') return command(v === 'left' ? 'vehicleprev' : 'vehiclenext')
+    if (v === 'action' || v === 'up' || v === 'down')
+      return command('coat-' + ((workshop.paint + (v === 'down' ? 3 : 1)) % 4))
+    if (v === 'confirm' || v === 'jump') return command('takecar')
+    if (v === 'pause' || v === 'dodge') return command('leavecars')
+    return
+  }
   if (mode === 'film') {
     if (['confirm', 'pause', 'jump', 'dodge'].includes(v)) command('skip')
     return
@@ -1350,6 +1516,11 @@ function loop(now) {
     wasPad = input.pad
     if (mode === 'title') menu()
   }
+  if (mode === 'showroom' && workshop) {
+    const dt = Math.min(0.08, (now - prev) * 0.001)
+    if (!options.still && !workshop.grab) workshop.rotation += dt * 0.158
+    world.studio.draw(world.gl, workshop.choice, workshop.paint, workshop.rotation, dt)
+  }
   if (mode === 'film') filmFrame(Math.min(0.24, (now - prev) / 1000))
   if (mode === 'results') intermission(Math.max(0, Math.min(0.2, (now - prev) / 1000)))
   if (mode === 'viewer' && input.pad) model.rotation += held.x * 0.034
@@ -1420,6 +1591,8 @@ el('city').addEventListener('webglcontextlost', (e) => {
 })
 onSize()
 menu()
+if (location.hash === '#garage') garageView()
+if (location.hash === '#drive') command('drive')
 if (location.hash === '#philly' || location.hash === '#trail') {
   roaming = location.hash === '#philly' ? 'metro' : 'trail'
   launch()

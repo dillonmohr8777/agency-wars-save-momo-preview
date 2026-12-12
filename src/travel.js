@@ -111,6 +111,9 @@ export function moveRegion(s, dt, k) {
     throttle = -(k.z || 0)
   let a = s.view
   if (s.car) {
+    p.steering = steer
+    p.braking = !!k.guard || throttle < -0.15
+    p.drift = !!k.guard && Math.abs(p.speed) > 8
     p.nitro = k.special && p.boost > 1 && throttle > 0
     p.boost = clamp(p.boost + dt * (p.nitro ? -34 : 6), 0, 100)
     p.speed += clamp(
