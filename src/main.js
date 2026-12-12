@@ -110,6 +110,9 @@ try {
 sound.muted = options.muted
 function flush() {
   if (replaying) return
+  persistMain()
+}
+function persistMain() {
   if (!checkVersion()) return
   if (side && side.step < 2 && state?.side === side) save.jobs[side.index] = side
   if (
@@ -378,7 +381,7 @@ function journal(i = actTime(Math.min(save.mission, 43))) {
           scenes.map((id) => btn('movie-' + id, reels[id][0])).join('') +
           '</div>'
         : '') +
-      '<p class="tiny">Replays use your unlocked gear and leave your main checkpoint intact.</p>' +
+      '<p class="tiny">Replays keep improved medals and leave your cash and main checkpoint intact.</p>' +
       line('Gold objectives', Object.values(save.medals).filter((v) => v === 3).length + ' / 353') +
       line('County golds', save.countyWins.length + ' / 11') +
       line('Skyline signals', save.lookouts.length + ' / 12') +
@@ -544,7 +547,7 @@ function settings(pos = 0) {
         option('high', 'High camera', on(options.high)) +
         option('small', 'Graphics', options.small ? 'Light' : 'Full') +
         option('still', 'Camera shake', on(!options.still)) +
-        option('lighter', 'Lighter load', on(save.lighter)) +
+        option('lighter', 'Lighter load', on(inPlay().lighter)) +
         option('scenes', 'Story scenes', on(options.scenes)) +
         option('autoNext', 'Auto continue', on(options.autoNext)) +
         option('turnHelp', 'Turn assist', on(options.turnHelp)) +
@@ -566,6 +569,9 @@ function help() {
     ['Jab / heavy', 'J · K &nbsp; / &nbsp; X · Y'],
     ['Guard / dodge', 'L · X &nbsp; / &nbsp; RB · B'],
     ['Hype blast', 'F &nbsp; / &nbsp; RT'],
+    ['Fly or land in Philly', 'G &nbsp; / &nbsp; Y'],
+    ['Climb or lower', 'Shift · L &nbsp; / &nbsp; A · RB'],
+    ['Glide on Skyline Trail', 'Hold Space &nbsp; / &nbsp; A'],
     ['Momo pulse', 'J &nbsp; / &nbsp; X'],
     ['Enter or exit in Free ride', 'E &nbsp; / &nbsp; LB'],
     ['Accelerate / brake', 'W · S &nbsp; / &nbsp; RT · LT'],
@@ -867,7 +873,9 @@ function results() {
         s.result +
         '</p>' +
         primary('retry', s.roam ? 'Back to the block' : 'Retry checkpoint') +
-        (!s.roam && ((s.side || save).tries >= 3 || save.lighter) ? sub('Lighter load active on retry') : '') +
+        (!s.roam && ((s.side || inPlay()).tries >= 3 || inPlay().lighter)
+          ? sub('Lighter load active on retry')
+          : '') +
         row('settings', 'Options', 'Difficulty & controls') +
         back('title', 'Title screen'),
       'over',
@@ -1209,7 +1217,7 @@ function command(id) {
     ].includes(action)
   ) {
     if (action === 'lighter') {
-      save.lighter = !save.lighter
+      inPlay().lighter = !inPlay().lighter
       flush()
     } else {
       const k = action === 'mute' ? 'muted' : action
@@ -1385,7 +1393,14 @@ function loop(now) {
     }
     if (s.result) {
       settle(s)
-      flush()
+      if (replaying && s.result === 'won') {
+        const id = stageKey(s)
+        // Keep the best stage medal, but never the replay copy's balances or checkpoint.
+        if (s.medal > (save.medals[id] || 0) && checkVersion()) {
+          save.medals[id] = s.medal
+          persistMain()
+        }
+      } else flush()
       sound.fx(s.result === 'won' ? 'won' : 'miss')
       if (mode === 'play') {
         if (s.complete && !side && options.scenes && reels[s.job.id]) showReel(s.job.id)
