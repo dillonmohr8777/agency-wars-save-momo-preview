@@ -1,0 +1,6 @@
+assets/characters/*.glb filter=lfs diff=lfs merge=lfs -text
+assets/agency/*.glb filter=lfs diff=lfs merge=lfs -text
+assets/*.webp filter=lfs diff=lfs merge=lfs -text
+assets/fonts/*.woff2 filter=lfs diff=lfs merge=lfs -text
+data/metro.bin filter=lfs diff=lfs merge=lfs -text
+assets/*.hdr filter=lfs diff=lfs merge=lfs -text
