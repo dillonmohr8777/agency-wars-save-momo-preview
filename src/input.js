@@ -22,6 +22,7 @@ const bindings = {
   KeyX: 'dodge',
   KeyV: 'crew',
   KeyM: 'map',
+  KeyG: 'lift',
   Escape: 'pause',
   KeyP: 'pause',
   Enter: 'confirm',
@@ -42,7 +43,14 @@ export class Input {
   constructor(onPress, onClear) {
     this.press = onPress
     addEventListener('keydown', (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.code === 'Tab' || e.target.tagName === 'INPUT') return
+      if (
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        e.code === 'Tab' ||
+        ['INPUT', 'SELECT'].includes(e.target.tagName)
+      )
+        return
       const b = bindings[e.code]
       if (b) {
         e.preventDefault()

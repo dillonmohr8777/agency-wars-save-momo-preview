@@ -12,16 +12,21 @@ const oceanNoise = `
     return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
  }
 `
+let skyMap
 export function twilight() {
+  if (!skyMap) {
+    skyMap = new T.TextureLoader().load('./assets/sky.webp')
+    skyMap.wrapS = T.RepeatWrapping
+  }
   const m = new T.ShaderMaterial({
     depthWrite: false,
     side: T.BackSide,
-    uniforms: { time: { value: 0 }, noon: { value: 0 } },
+    uniforms: { time: { value: 0 }, noon: { value: 0 }, painted: { value: skyMap }, urban: { value: 0 } },
     vertexShader: `varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:
       oceanNoise +
       `
- varying vec3 ray;uniform float time,noon;
+ varying vec3 ray;uniform float time,noon,urban;uniform sampler2D painted;
  void main(){
    vec3 rd=normalize(ray);
    float alt=max(.0,rd.y);
@@ -41,7 +46,15 @@ export function twilight() {
    sky+=vec3(1.,.89,.62)*step(.9982,stars)*(.7+.3*sin(time+stars*17000.))*smoothstep(.055,.28,alt)*(1.-noon);
    sky+=vec3(1.,.78,.38)*(.56*exp(-h*17.)+.35*exp(-h*5.));
    sky=mix(sky,vec3(1.,.964,.73),1.-smoothstep(.037,.038,h));
-   gl_FragColor=vec4(sky,1.);
+   vec2 coord=vec2(.382+atan(rd.x,-rd.z)/6.283185,.445+asin(clamp(rd.y,-1.,1.))/3.14159);
+   vec3 vista=texture2D(painted,coord).rgb;
+   vec3 night=mix(vista*vec3(.17,.34,.59),sky,.60);
+   vec3 lit=mix(night,vista,noon);
+   float light=pow(max(0.,dot(rd,normalize(vec3(-.339,.191,-1.)))),32.);
+   lit+=vec3(1.,.68,.23)*light*.11*noon;
+   vec3 result=mix(sky,lit,step(.02,dot(vista,vec3(1.))));
+   result=mix(result,vec3(.671,.8,.863),urban*(1.-smoothstep(-.035,.12,rd.y)));
+   gl_FragColor=vec4(result,1.);
  }`,
   })
   return new T.Mesh(new T.SphereGeometry(355, 32, 24), m)

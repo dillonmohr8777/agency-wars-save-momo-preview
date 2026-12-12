@@ -1,3 +1,6 @@
+import { validCounty, survey, moveRegion, lookoutTick } from './travel.js'
+import { fly, altitude } from './terrain.js'
+import { challenge, stageKey, rank } from './navigation.js'
 import {
   angle,
   bearing,
@@ -24,6 +27,10 @@ import { story, gigs, bosses, districts, founders, perks } from './story.js'
 
 export const fresh = () => ({
   v: 1,
+  countyWins: [],
+  visits: [],
+  lookouts: [],
+  deliveries: 0,
   mission: 0,
   step: 0,
   hero: 0,
@@ -36,6 +43,8 @@ export const fresh = () => ({
   parts: [0, 0, 0, 0, 0, 0],
   scores: {},
   jobs: {},
+  medals: {},
+  liberated: [],
   turf: [],
   tries: 0,
   mark: null,
@@ -86,6 +95,37 @@ export function loadSave(raw) {
         (m.clock === undefined || Number.isFinite(m.clock)) &&
         (!m.board || Array.isArray(m.board)))
     if (!validMark(a.mark)) return null
+    a.countyWins ??= []
+    if (
+      !Array.isArray(a.countyWins) ||
+      new Set(a.countyWins).size !== a.countyWins.length ||
+      a.countyWins.some((id) => !validCounty(id))
+    )
+      return null
+    a.visits ??= []
+    a.lookouts ??= []
+    a.deliveries ??= 0
+    if (
+      ![a.visits, a.lookouts].every(
+        (q, i) =>
+          Array.isArray(q) &&
+          new Set(q).size === q.length &&
+          q.every((x) => Number.isInteger(x) && x >= 0 && x < (i ? 12 : 614)),
+      ) ||
+      !Number.isInteger(a.deliveries) ||
+      a.deliveries < 0
+    )
+      return null
+    a.medals ??= {}
+    a.liberated ??= []
+    if (
+      !Array.isArray(a.liberated) ||
+      a.liberated.some((i) => !Number.isInteger(i) || i < 0 || i >= 15) ||
+      typeof a.medals !== 'object' ||
+      Array.isArray(a.medals) ||
+      !Object.values(a.medals).every((v) => Number.isInteger(v) && v >= 1 && v <= 3)
+    )
+      return null
     a.jobs ??= {}
     if (typeof a.jobs !== 'object' || Array.isArray(a.jobs)) return null
     for (const [id, j] of Object.entries(a.jobs)) {
@@ -177,6 +217,7 @@ export function start(save, side = null, roam = false) {
     y: 0,
     vy: 0,
     health: maxHealth(save),
+    lift: 100,
     boost: 100,
     pulse: 0,
     timeout: 0,
@@ -217,6 +258,14 @@ export function start(save, side = null, roam = false) {
     events: [],
     t: 0,
     active: 0,
+    slides: 0,
+    crashes: 0,
+    misses: 0,
+    damage: 0,
+    clears: 0,
+    hints: 0,
+    scan: 0,
+    routeAssist: false,
     day: save.time,
     idx: 0,
     foes: [],
@@ -238,9 +287,26 @@ export function start(save, side = null, roam = false) {
   s.night =
     isMaze(k) || 'DTE'.includes(k) || (!!side && k === 'R') || [9, 12, 26, 40, 41, 42, 43].includes(job.id)
   s.car = isRoad(k)
+  if (roam === 'metro') return survey(s)
+  s.ridge = roam === 'trail' || (!roam && k === 'C' && job.id === 1)
+  if (s.ridge) {
+    s.origin = { x: 0, z: 0 }
+    p.x = p.z = 0
+    s.parked = []
+    s.eventsAt = []
+    s.cars = []
+    if (roam) {
+      s.roamMode = 'walk'
+      s.job.name = 'Skyline Trail'
+      s.beat.title = 'Reach the twelve signals'
+      lookoutTick(s)
+    } else s.target = { x: 1.2, z: -13 }
+    return s
+  }
   if (roam) {
     s.parked = [{ x: p.x + 3, z: p.z - 3, yaw: 0 }]
     s.eventsAt = Array.from({ length: 15 }, (_, i) => ({ ...entry(i % 5, 85 + i * 97), id: i }))
+    s.eventsAt = s.eventsAt.filter((q) => !save.liberated.includes(q.id))
     s.roamMode = 'walk'
     s.roamTimer = 0
   } else if (k === 'C') {
@@ -281,12 +347,16 @@ export function start(save, side = null, roam = false) {
     Object.assign(s, room)
     Object.assign(p, s.pads[0])
     s.target = s.pads[1]
+    s.scan = 4
   } else if (k === 'P') {
     s.puzzle = makeBoard(s)
   } else if (k === 'J') nextSong(s)
   const mark = roam ? null : (side || save).mark
   if (mark?.seed === s.seed && Number.isInteger(mark.idx) && mark.idx >= 0 && mark.idx < s.n) {
     s.idx = mark.idx
+    for (const stat of ['slides', 'crashes', 'misses', 'damage', 'clears', 'hints', 'points', 'kos'])
+      if (Number.isFinite(mark[stat])) s[stat] = mark[stat]
+
     s.elapsed = mark.elapsed || 0
     if (s.route) {
       Object.assign(p, s.route[s.idx])
@@ -327,6 +397,14 @@ function mark(s, quiet = false) {
     elapsed: s.elapsed + s.t,
     clock: s.clock,
     board: s.puzzle?.board.slice(),
+    slides: s.slides,
+    crashes: s.crashes,
+    misses: s.misses,
+    damage: s.damage,
+    clears: s.clears,
+    hints: s.hints,
+    points: s.points,
+    kos: s.kos,
   }
   if (!quiet) instant(s, 'save')
 }
@@ -343,7 +421,14 @@ export function settle(s) {
   slot.tries = 0
   slot.mark = null
   slot.step++
-  const payout = 55 + Math.round(s.kos * 5) + s.points
+  const [met, goal] = challenge(s)
+  s.goalText = goal
+  s.medal = met && !s.assisted ? 3 : met || !s.assisted ? 2 : 1
+  const id = stageKey(s)
+  const previous = save.medals[id] || 0
+  save.medals[id] = Math.max(previous, s.medal)
+  const payout =
+    55 + Math.round(s.kos * 5) + s.points + (s.k === 'C' ? 0 : Math.max(0, s.medal - previous) * 25)
   save.coins += payout
   save.rep += 12
   slot.clock += s.t + s.elapsed
@@ -431,6 +516,7 @@ function song(s, dt, keys) {
       instant(s, 'chord', note.lane)
     } else {
       s.streak = 0
+      s.misses++
       instant(s, 'miss')
     }
     note.hit = ok
@@ -467,6 +553,7 @@ function hurt(s, amount, from) {
     return
   }
   const damage = amount * (s.assisted ? 0.48 : 1) * (p.block ? 0.18 : 1)
+  s.damage += damage
   p.health = Math.max(0, p.health - damage)
   p.grace = 0.62
   p.hurt = 0.23
@@ -488,6 +575,7 @@ function hurt(s, amount, from) {
 function collision(s, amount) {
   const p = s.p
   if (p.timeout > 0) return
+  s.crashes++
   p.timeout = 1.1
   s.impact = 0.27
   instant(s, 'crash')
@@ -501,6 +589,20 @@ function drive(s, dt, k) {
   const { p, stats } = s
   let steer = k.x || 0,
     throttle = -(k.z || 0)
+  // Steering assist only acts on a turn the player initiates. Preserve full steering in free ride.
+  if (!s.roam && s.routeAssist && s.target && throttle > 0) {
+    const d = dist(p, s.target),
+      next = s.route[s.idx + 2]
+    if (next && d < 31 && !k.special) throttle = Math.min(throttle, clamp((d - 3) / 25, 0.36, 0.94))
+    if (s.k === 'L' && d < 31 && !k.special) throttle = Math.min(throttle, clamp((d - 4) / 34, 0.15, 0.87))
+    const aim = angle(bearing(p, s.target) - p.yaw)
+    if (Math.abs(aim) < 0.37 && Math.abs(steer) < 0.12) steer = clamp(aim * 0.98, -0.31, 0.31)
+    if (s.turnLock && s.turnLock > s.t && Math.abs(aim) < 0.22 && steer * aim <= 0) steer = 0
+    if (!s.turnLock || s.turnLock < s.t) {
+      if (Math.abs(steer) > 0.42 && Math.abs(aim) > 0.67 && steer * aim > 0 && dist(p, s.route[s.idx]) < 19)
+        s.turnLock = s.t + 1.16
+    } else if (Math.abs(aim) > 0.22 && steer * aim >= 0) steer = clamp(aim * 2.7, -1, 1)
+  }
   const nitro = k.special && p.boost > 1 && throttle > 0
   const drift = k.guard && Math.abs(p.speed) > 8
   const accel = 14 + stats[1] * 2
@@ -514,6 +616,7 @@ function drive(s, dt, k) {
     if (s.k === 'D' && Math.abs(steer) > 0.3 && !p.drift && s.driftGate !== s.idx) {
       s.clock += 2
       s.driftGate = s.idx
+      s.slides++
       instant(s, 'block', 'Slide +2s')
     }
   }
@@ -573,7 +676,7 @@ function drive(s, dt, k) {
       to = s.route[q.leg + 1]
     if (to) {
       const d = dist(q, to),
-        v = (s.k === 'R' ? 13 : s.assisted ? 8 : 11) * dt
+        v = (s.k === 'R' ? (s.assisted ? 8 : 10.25 + s.job.act * 0.5) : s.assisted ? 8 : 11) * dt
       q.yaw = bearing(q, to)
       if (d <= v) {
         Object.assign(q, to)
@@ -583,6 +686,8 @@ function drive(s, dt, k) {
         q.z += ((to.z - q.z) * v) / d
       }
     }
+    if (s.k === 'R' && q.leg >= s.n && dist(p, s.target) > 10)
+      return out(s, 'The other car finished first. Boost between corners and brake before the turn.')
     if (s.k === 'T') {
       s.late = q.leg > s.idx && dist(q, p) > (s.assisted ? 230 : 155) ? (s.late || 0) + dt : 0
       if (s.late > 8) return out(s, 'Lost the courier. Boost on the straights to catch up.')
@@ -663,7 +768,8 @@ function movement(s, dt, k) {
   if (len > 0.05 && p.attack <= 0) p.yaw += angle(a - p.yaw) * Math.min(1, dt * 19)
   const u = p.x + dx * p.speed * dt,
     v = p.z + dz * p.speed * dt
-  if (s.walls) mazeMove(s.walls, p, u, v)
+  if (s.ridge) fly(s, dt, k.jumpHeld || k.guard, u, v)
+  else if (s.walls) mazeMove(s.walls, p, u, v)
   else streetMove(p, u, v)
   if (isBattle(s.k)) {
     p.x = clamp(p.x, s.origin.x - 10, s.origin.x + 10)
@@ -693,6 +799,7 @@ function sprint(s) {
           instant(s, 'hurt', 'Hurdle −3s')
         }
       } else {
+        s.clears++
         s.points += 6
         instant(s, 'block', 'Clear +6')
       }
@@ -864,6 +971,8 @@ function battle(s, dt, k) {
   if (!alive.length && !s.result) {
     if (s.roam) {
       s.roamMode = 'walk'
+      if (s.blockID != null && !s.save.liberated.includes(s.blockID)) s.save.liberated.push(s.blockID)
+      s.eventsAt = s.eventsAt.filter((e) => e.id !== s.blockID)
       s.save.coins += 100
       s.save.rep += 20
       s.foes = []
@@ -894,6 +1003,7 @@ function sneak(s, dt, k) {
   const { p, drones, stats } = s
   const fire = (k.hit || k.heavy || k.special) && p.pulse <= 0
   if (fire) {
+    s.scan = 3.1
     p.pulse = 2.7 - 0.29 * stats[3]
     p.flash = 0.43
     instant(s, 'zap')
@@ -922,7 +1032,16 @@ export function carNear(s) {
 function roam(s, dt, k) {
   const p = s.p
   s.roamTimer = Math.max(0, s.roamTimer - dt)
-  if (s.roamTimer <= 0) s.heat = 0
+  if (s.pin && dist(p, s.pin) < 8) {
+    s.pin = null
+    instant(s, 'gate', 'Arrived')
+  }
+  if (s.roamTimer <= 0) {
+    s.heat = 0
+    s.rivals = []
+  }
+  const night = (Math.floor(s.day / 60) + 9) % 24
+  s.night = night >= 18 || night < 6
   if (k.action) {
     if (s.car) {
       s.parked = [{ x: p.x, z: p.z, yaw: p.yaw }]
@@ -935,6 +1054,9 @@ function roam(s, dt, k) {
       const car = carNear(s)
       if (car && s.roamMode !== 'fight') {
         s.car = true
+        p.x = car.x
+        p.z = car.z
+        s.claimed = car.id
         s.parked = []
         s.view = car.yaw
         p.yaw = car.yaw
@@ -955,6 +1077,7 @@ function roam(s, dt, k) {
       if (zone) {
         s.origin = { x: zone.x, z: zone.z }
         s.zone = districtOf(zone)
+        s.blockID = zone.id
         s.roamMode = 'fight'
         spawnWave(s)
       }
@@ -965,12 +1088,30 @@ function roam(s, dt, k) {
 export function tick(s, dt, k = {}) {
   if (s.result) return
   s.t += dt
+  s.scan = Math.max(0, s.scan - dt)
   s.save.time += dt
   s.day += dt
   s.impact = Math.max(0, s.impact - dt)
   const { p } = s
   for (const key of ['grace', 'pulse', 'hurt', 'attack', 'chain', 'cd', 'dodge', 'timeout', 'parry', 'flash'])
     p[key] = Math.max(0, (p[key] || 0) - dt)
+  if (s.metro) {
+    moveRegion(s, dt, k)
+    return
+  }
+  if (s.ridge) {
+    if (k.reset) {
+      s.p.x = 0
+      s.p.z = 0
+      s.p.y = 0
+      s.p.vy = 0
+      s.view = 0
+    }
+    movement(s, dt, k)
+    if (s.roam) lookoutTick(s)
+    else if (dist(p, s.target) < 2.7) won(s)
+    return
+  }
   if (k.reset) recover(s)
   if (s.k === 'P') return
   if (s.k === 'J') return song(s, dt, k)
@@ -978,7 +1119,8 @@ export function tick(s, dt, k = {}) {
     s.clock -= dt
     if (s.clock <= 0) return out(s, 'Out of time. Use the straightaways and brake before the bends.')
   }
-  if (!s.walls && !isBattle(s.k)) s.cars = traffic(p, s.t).filter((q) => s.roam || s.car || dist(p, q) > 4)
+  if (!s.walls && !isBattle(s.k))
+    s.cars = traffic(p, s.t).filter((q) => q.id !== s.claimed && (s.roam || s.car || dist(p, q) > 4))
   if (s.roam) roam(s, dt, k)
   else if (s.car) drive(s, dt, k)
   else {
@@ -999,6 +1141,17 @@ export function tick(s, dt, k = {}) {
 }
 export function stageText(s) {
   const { k, p } = s
+  if (s.metro)
+    return s.mapError
+      ? 'Move back or retry map'
+      : s.courier
+        ? 'Courier · ' + (s.courier.index + 1) + ' / 3'
+        : s.flying
+          ? 'Momo lift · G to land'
+          : s.car
+            ? 'Cruise · exit car'
+            : 'Walk · map for places'
+  if (s.ridge) return s.roam ? s.save.lookouts.length + ' / 12 signals' : 'Reach Momo on the ridge'
   if (s.car) {
     if (s.roam) return s.heat ? 'Shake the patrol' : 'Explore the city'
     if (s.k === 'L' && dist(p, s.target) < 18) return 'Brake to make the drop'
@@ -1009,7 +1162,12 @@ export function stageText(s) {
     const alive = s.foes.filter((f) => f.hp > 0).length
     return (s.boss || 'Wave') + ' ' + (s.idx + 1) + ' / ' + s.n + '   ·   ' + alive + ' left'
   }
-  if (s.roam) return carNear(s) ? 'Take the wheel' : 'Find a car or a red block'
+  if (s.roam)
+    return carNear(s)
+      ? 'Take the wheel'
+      : s.eventsAt.length
+        ? 'Find a car or a red block'
+        : 'All 15 blocks are yours'
   if (k === 'C') return 'Walk to the gold circle'
   if (k === 'J') return s.hits + ' / ' + s.required + ' hits'
   if (k === 'P') return 'Board ' + (s.idx + 1) + ' / ' + s.n

@@ -80,7 +80,7 @@ job(
   'Beth',
   'Momo went for two coffees. The Hype crew came back with his cup and a bucket of paint. Go get our little guy.',
   'Momo brings home both coffees. One is full of paint.',
-  'C1 Meet Momo at the curb',
+  'C1 Find Momo at the overlook',
   'B2 Get Hype off our wall',
   'G5 Take the red car around the block',
   'F5 Pick up the dropped flyers',
@@ -641,7 +641,7 @@ for (const [d, zone] of districts.entries())
     })
   }
 export const modes = {
-  C: ['Meet up', 'Walk into the gold circle.'],
+  C: ['Meet up', 'Walk toward Momo and the golden circle.'],
   B: ['Street fight', 'Clear each wave. Guard when the red ring closes.'],
   K: ['Turf war', 'Hold the gold zone and clear the rival crew.'],
   H: ['Hold the line', 'Keep the crew away from the blue beacon.'],
@@ -651,10 +651,10 @@ export const modes = {
   D: ['Drift run', 'Slide through turns to bank extra time.'],
   E: ['Getaway', 'Outrun the gray cars. Watch your bodywork.'],
   T: ['Tail', 'Keep up with the courier and tag every gate.'],
-  R: ['Street race', 'Hit every gate before the clock runs out.'],
+  R: ['Street race', 'Beat the gold car through every gate. Boost on the straights.'],
   L: ['Delivery', 'Slow down inside each drop. Hard impacts cost cargo.'],
-  M: ['Night shift', 'Touch each relay. Stun patrols with a pulse.'],
-  U: ['Uprising', 'Pulse each bot up close to turn it blue.'],
+  M: ['Night shift', 'Reach the relays. Pulse to stun patrols and reveal the route.'],
+  U: ['Uprising', 'Pulse nearby robots to turn them blue and reveal a path.'],
   P: ['Switchboard', 'Rotate tiles to bring power from the top left to every tile.'],
   J: ['On air', 'Hit each symbol as it crosses the gold line.'],
 }

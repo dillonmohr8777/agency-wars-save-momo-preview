@@ -49,14 +49,28 @@ export class Sound {
     }
     if (fx[t]) this.tone(...fx[t])
   }
-  update(s, music) {
+  update(s, music, station = 0) {
     if (!this.ctx || this.muted || s.k === 'J') return
     const now = this.ctx.currentTime
     if (now < this.next) return
-    this.next = now + (s.car ? 0.148 : s.night ? 0.214 : 0.178)
+    this.next = now + (station === 1 ? 0.129 : station === 2 ? 0.242 : s.car ? 0.148 : s.night ? 0.214 : 0.178)
     const i = this.beat++ % 64,
       base = [110, 82.41, 65.41, 98][Math.floor(i / 16)] * 2 ** (s.zone / 12)
-    if (music) {
+    if (music && station === 1) {
+      const bar = i % 16
+      const root = [73.42, 110, 87.31, 98][Math.floor(i / 16)]
+      if (bar % 4 === 0) this.tone(117, 0.17, 0.06, 'sine', 31)
+      if (bar % 2 === 0) this.tone(root * (bar === 6 ? 1.5 : 1), 0.16, 0.029, 'triangle')
+      if ([1, 4, 7, 9, 11, 14].includes(bar))
+        this.tone(root * [4, 3, 4.75, 6][Math.floor(bar / 4)], 0.155, 0.009, 'square')
+      if (bar === 4 || bar === 12) this.tone(2280, 0.05, 0.011, 'triangle', 400)
+    } else if (music && station === 2) {
+      const root = [65.41, 82.41, 87.31, 73.42][Math.floor(i / 16)]
+      if (i % 4 === 0) {
+        for (const r of [1, 2.5, 3, 4.5]) this.tone(root * r, 1.32, 0.016, 'sine')
+      }
+      if (i % 8 === 6 || i % 16 === 13) this.tone(root * (i % 2 ? 6 : 5), 0.62, 0.025, 'triangle')
+    } else if (music) {
       if (i % 4 === 0 || i % 16 === 11) this.tone(i % 8 === 4 ? 142 : 97, 0.23, 0.062, 'sine', 35)
       if ([0, 3, 6, 9, 12, 14].includes(i % 16))
         this.tone(base * (i % 8 === 6 ? 1.5 : 1), 0.42, 0.042, 'triangle')

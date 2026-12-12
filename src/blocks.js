@@ -7,8 +7,17 @@ const brick = ['#ad5137', '#864839', '#cf7049', '#d8936b', '#933f38', '#e4a266',
 const ink = '#162238',
   paper = '#ffedc1'
 
+let paint
 const cell = 512
-function facadeMap(night, zone) {
+export async function loadBrick() {
+  if (!paint)
+    paint = new T.TextureLoader().loadAsync('./assets/rowhomes.webp').catch((e) => {
+      paint = null
+      throw e
+    })
+  return paint
+}
+function facadeMap(night, zone, art) {
   const cv = document.createElement('canvas')
   cv.width = cv.height = cell * 4
   const c = cv.getContext('2d'),
@@ -119,6 +128,18 @@ function facadeMap(night, zone) {
     box(0, 0, 13, 512, '#1b111424')
     box(505, 0, 7, 512, '#0001')
     for (let i = 0; i < 2400; i++) box(r() * 512, r() * 512, r() * 2, 2, r() > 0.5 ? '#ffffff22' : '#0002')
+    if (art && a !== 6 && a !== 7) {
+      const dx = art.width / 4,
+        dy = art.height / 2
+      c.drawImage(art, dx * (a % 4) + 1, (a >= 8 ? dy : 0) + 1, dx - 2, dy - 2, 0, 0, cell, cell)
+      if (night) {
+        c.fillStyle = 'rgba(15,29,67,.36)'
+        c.fillRect(0, 0, cell, cell)
+        c.globalCompositeOperation = 'lighter'
+        c.globalAlpha = 0.28
+        c.drawImage(art, dx * (a % 4) + 1, (a >= 8 ? dy : 0) + 1, dx - 2, dy - 2, 0, 0, cell, cell)
+      }
+    }
     c.restore()
   }
   const map = new T.CanvasTexture(cv)
@@ -209,7 +230,7 @@ export class Blocks {
       this.atlas.set(
         style,
         new T.MeshBasicMaterial({
-          map: facadeMap(night, zone),
+          map: facadeMap(night, zone, this.art),
           color: night ? 0xb4d4f9 : 0xfff1df,
           vertexColors: true,
         }),
@@ -327,10 +348,10 @@ export class Blocks {
           to = from + span
         const bias = a ? 0 : 0.03
         const wall = !tall && i === 3 && j === 4 && q === 5 ? 1 : Math.floor(r() * 8)
-        const tex = tall ? 6 + Math.floor(r() * 2) : warehouse ? 5 : wall
+        const tex = tall ? 6 + Math.floor(r() * 2) : warehouse ? 5 : wall % 4
         const storefront = i === 3 && j === 4 && q === 5 ? 9 : 8 + ((q * 3 + i * 5 + j * 7 + face + 800) % 8)
         const fill = tall ? Math.floor(3 + r() * 4) : warehouse ? 1 : 1 + (r() > 0.77 ? 1 : 0)
-        const height = 4.4 + fill * (tall ? 13 : warehouse ? 7 : 10.3)
+        const height = 7.65 + fill * (tall ? 14 : warehouse ? 7 : 8.1)
         const tint = [0.75, 0.62, 1, 0.91][face]
         const banner = (lo, hi, num) => {
           const at = (u, y) =>
@@ -340,10 +361,23 @@ export class Blocks {
             right = inv ? from : to
           walls.quad(at(left, lo), at(right, lo), at(right, hi), at(left, hi), '#ffffff', num, tint)
         }
-        banner(0.13, 4.4, storefront)
+        const baseY = tall ? 7.8 : 7.62
+        banner(0.13, baseY, storefront)
         for (let l = 0; l < fill; l++)
-          banner(4.4 + (l * (height - 4.4)) / fill, 4.4 + ((l + 1) * (height - 4.4)) / fill, tex)
-        planar(from + span / 2, 4.32, 11.78, span, 0.22, 0.46, '#f6d3a1')
+          banner(baseY + (l * (height - baseY)) / fill, baseY + ((l + 1) * (height - baseY)) / fill, tex)
+        planar(from + span / 2, baseY - 0.04, 11.78, span, 0.145, 0.45, '#f6d3a1')
+        for (let j = 0; j < 3; j++) {
+          const u = from + span * (0.163 + 0.333 * j)
+          for (let row = 0; row < (tall ? 1 : fill * 2); row++) {
+            const level = baseY + row * 4.04 + 1.12
+            planar(u, level, 11.72, span * 0.22, 0.157, 0.48, '#dbc5a0')
+            if (!tall && j % 2 === 0) {
+              planar(u, level + 0.14, 11.64, span * 0.187, 0.21, 0.56, '#4e6739')
+              for (let a = 0; a < 6; a++)
+                planar(u + (a - 3) * 0.23, level + 0.32, 11.51, 0.155, 0.1, 0.23, a % 2 ? '#ffab42' : '#f66a46')
+            }
+          }
+        }
         planar(from + span / 2, height, 11.8, span + 0.08, 0.35, 0.68, ink)
         planar(from + span / 2, height + 0.35, 12, span + 0.1, 0.22, 0.74, '#eac395')
         if (r() > 0.52) planar(from + 0.28, 0, 11.72, 0.17, height, 0.17, '#333345')

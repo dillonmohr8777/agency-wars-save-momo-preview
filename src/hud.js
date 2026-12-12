@@ -1,3 +1,5 @@
+import { drawSurvey, countyLabel } from './atlas-ui.js'
+import { ventTrail, ridePath, routeHint } from './navigation.js'
 import { clamp, dist, bearing, angle, power, S, EDGE, districtOf } from './city.js'
 import { cards, isBattle, isPuzzle, stageText, maxHealth, clockName } from './game.js'
 import { districts, founders, modes } from './story.js'
@@ -26,6 +28,7 @@ function circle(c, x, y, r, col) {
   c.fill()
 }
 export function drawMap(c, s, x, y, w, full) {
+  if (s.metro || s.ridge) return drawSurvey(c, s, x, y, w, full)
   const { p, route, idx, target } = s
   const radius = w / 2
   c.save()
@@ -94,6 +97,15 @@ export function drawMap(c, s, x, y, w, full) {
     }
     for (const f of [...s.foes, ...s.rivals]) if (f.hp !== 0) circle(c, X(f.x), Z(f.z), 3.1, red)
   }
+  const trail = s.walls && (s.scan > 0 || s.assisted) ? ventTrail(s) : s.pin ? ridePath(s) : null
+  if (trail?.length) {
+    c.strokeStyle = s.pin ? gold : blue
+    c.lineWidth = full ? 5 : 2.4
+    c.beginPath()
+    for (const q of trail) c.lineTo(X(q.x), Z(q.z))
+    c.stroke()
+  }
+  if (s.pin) circle(c, X(s.pin.x), Z(s.pin.z), full ? 7 : 5, gold)
   if (target) {
     circle(c, X(target.x), Z(target.z), full ? 8 : 4.5, gold)
   }
@@ -131,7 +143,7 @@ function controls(s, pad) {
     : s.walls
       ? [
           ['WASD', 'LS', 'Move'],
-          ['J', 'X', 'Pulse'],
+          ['J', 'X', 'Pulse / path'],
           ['X', 'B', 'Roll'],
           ['Space', 'A', 'Jump'],
         ]
@@ -149,7 +161,16 @@ function controls(s, pad) {
             ['Space', 'A', 'Jump'],
             ['Q C', 'RS', 'Look'],
           ]
-  if (s.roam) base.push(['E', 'LB', s.car ? 'Exit' : 'Drive'])
+  if (s.ridge) base[2][2] = 'Hold to glide'
+  if (s.metro && !s.car) {
+    base[2] = ['G', 'Y', s.flying ? 'Land' : 'Fly']
+    if (s.flying) {
+      base[1][2] = 'Climb / boost'
+      base.push(['L', 'RB', 'Lower'])
+    }
+  }
+  if (s.metro) base.push(['M', 'View', 'Places'])
+  if (s.roam && !s.ridge && !s.flying) base.push(['E', 'LB', s.car ? 'Exit' : 'Drive'])
   return base.map(([a, b, c]) => '<span><kbd>' + (pad ? b : a) + '</kbd>' + c + '</span>').join('')
 }
 function buttons(s) {
@@ -181,7 +202,26 @@ function buttons(s) {
             ['jump', 'Jump'],
             ['run', 'Run'],
           ]
-  if (s.roam) pairs.unshift(['action', s.car ? 'Exit' : 'Car'])
+  if (s.walls && s.k === 'M') pairs.unshift(['jump', 'Jump'])
+  if (s.ridge) pairs[2][1] = 'Glide'
+  if (s.metro && !s.car) {
+    pairs = s.flying
+      ? [
+          ['lookL', 'Left'],
+          ['lookR', 'Right'],
+          ['guard', 'Lower'],
+          ['lift', 'Land'],
+          ['run', 'Boost'],
+        ]
+      : [
+          ['lookL', 'Left'],
+          ['lookR', 'Right'],
+          ['jump', 'Jump'],
+          ['lift', 'Fly'],
+          ['run', 'Run'],
+        ]
+  }
+  if (s.roam && !s.ridge && !s.flying) pairs.unshift(['action', s.car ? 'Exit' : 'Car'])
   return pairs
     .map(
       ([b, v], i) =>
@@ -203,7 +243,7 @@ export function hud(s, world, input) {
     w = innerWidth,
     h = innerHeight
   c.clearRect(0, 0, w, h)
-  const state = [s.car, input.pad, mobile, s.roamMode].join()
+  const state = [s.metro, s.ridge, s.flying, s.car, input.pad, mobile, s.roamMode].join()
   if (s.hudState !== state) {
     s.hudState = state
     el('hud').className = mobile ? 'touch' : ''
@@ -212,39 +252,105 @@ export function hud(s, world, input) {
     el('hint').innerHTML = puzzle ? '' : controls(s, input.pad)
     el('touchbuttons').innerHTML = puzzle ? '' : buttons(s)
   }
-  const zone = districts[s.roam ? districtOf(p) : s.zone][0]
-  text('place', jobID(job) + '  /  ' + zone)
-  text('task', s.beat.title)
-  text(
-    'count',
-    stageText(s) +
-      (s.clock ? '   ·   ' + clock(s.clock) : '') +
-      (k === 'K' ? '   ·   ' + Math.floor(s.bar) + '%' : ''),
-  )
+  if (s.metro) {
+    text('place', countyLabel(s.county) + '   /   ' + s.save.visits.length + ' of 614')
+    text('task', s.pin?.name || s.street || 'Philadelphia')
+    text(
+      'count',
+      s.mapError
+        ? 'Map unavailable · Retry from pause'
+        : s.loadingEdge
+          ? 'Edge of loaded streets'
+          : s.run
+            ? 'Gate ' +
+              (s.run.index + 1) +
+              '/' +
+              s.run.gates.length +
+              ' · ' +
+              clock(s.run.seconds) +
+              ' / ' +
+              clock(s.run.par)
+            : s.courier
+              ? 'Stop ' + (s.courier.index + 1) + ' / 3   ·   ' + clock(s.courier.time)
+              : s.pin
+                ? s.street
+                : mobile
+                  ? 'Tap map for places'
+                  : 'Map · Travel or start a circuit',
+    )
+  } else if (s.ridge) {
+    text('place', s.roam ? 'Skyline Trail' : 'Ch. 01   /   Skyline Trail')
+    text('task', s.roam ? s.pin?.name || 'Every signal found' : 'Meet Momo')
+    text(
+      'count',
+      s.roam
+        ? s.save.lookouts.length + ' of 12 signals'
+        : mobile
+          ? 'Push the stick up'
+          : 'Move toward the gold ring',
+    )
+  } else {
+    const zone = districts[s.roam ? districtOf(p) : s.zone][0]
+    text('place', jobID(job) + '  /  ' + zone)
+    text(
+      'task',
+      s.roam
+        ? s.roamMode === 'fight'
+          ? 'Win this block'
+          : s.pin
+            ? 'Follow the waypoint'
+            : 'Explore the city'
+        : s.beat.title,
+    )
+    text(
+      'count',
+      stageText(s) +
+        (s.clock ? '   ·   ' + clock(s.clock) : '') +
+        (k === 'K' ? '   ·   ' + Math.floor(s.bar) + '%' : '') +
+        (routeHint(s) ? '  ·  ' + routeHint(s) : '') +
+        (s.roam ? '  ·  ' + clockName(s.day) : ''),
+    )
+  }
   let value = k === 'L' ? s.cargo : (p.health * 100) / maxHealth(s.save)
   el('life').style.width = clamp(value, 0, 100) + '%'
   el('energy').style.width =
-    (s.car ? p.boost : s.walls ? Math.max(0, 100 - (p.pulse / 2.7) * 100) : p.hype) + '%'
+    (s.ridge
+      ? p.lift
+      : s.metro && s.flying
+        ? p.alt / 3.85
+        : s.car
+          ? p.boost
+          : s.walls
+            ? Math.max(0, 100 - (p.pulse / 2.7) * 100)
+            : p.hype) + '%'
   html('name', founders[s.hero] + '<span>$' + s.save.coins + '</span>')
   text(
     'meterline',
-    s.car
-      ? (k === 'L' ? 'Cargo ' + Math.round(s.cargo) + '%' : Math.round(Math.abs(p.speed) * 2.237) + ' mph') +
-          ' · ' +
-          (s.heat ? 'Heat ' + s.heat : 'Boost')
-      : s.walls
-        ? p.pulse > 0
-          ? 'Pulse ' + p.pulse.toFixed(1)
-          : 'Pulse ready'
-        : isBattle(k) || s.roamMode === 'fight'
-          ? p.hype === 100
-            ? 'Hype ready'
-            : 'Hype ' + p.hype + '%'
-          : s.roam
-            ? s.save.cards.length + ' / 75 cards'
-            : puzzle
-              ? modes[k][0]
-              : 'Rep ' + s.save.rep,
+    s.ridge
+      ? 'Glide · ' + Math.round(p.lift) + '%'
+      : s.metro && s.flying
+        ? 'Momo · ' + Math.round(p.alt) + ' m'
+        : s.metro && !s.car
+          ? s.save.deliveries + ' circuits'
+          : s.car
+            ? (k === 'L'
+                ? 'Cargo ' + Math.round(s.cargo) + '%'
+                : Math.round(Math.abs(p.speed) * 2.237) + ' mph') +
+              ' · ' +
+              (s.heat ? 'Heat ' + s.heat : 'Boost')
+            : s.walls
+              ? p.pulse > 0
+                ? 'Pulse ' + p.pulse.toFixed(1)
+                : 'Pulse ready'
+              : isBattle(k) || s.roamMode === 'fight'
+                ? p.hype === 100
+                  ? 'Hype ready'
+                  : 'Hype ' + p.hype + '%'
+                : s.roam
+                  ? s.save.cards.length + ' / 75 cards'
+                  : puzzle
+                    ? modes[k][0]
+                    : 'Rep ' + s.save.rep,
   )
   text('combo', p.combo > 2 ? p.combo + '×' : '')
   if (puzzle) {
@@ -269,16 +375,18 @@ export function hud(s, world, input) {
     }
     c.restore()
   }
-  if (s.target) {
-    const diff = angle(bearing(p, s.target) - s.view)
-    const d = Math.round(dist(p, s.target))
+  const dest = s.pin ? (s.metro || s.ridge ? s.pin : ridePath(s)[1]) : s.target
+  if (dest) {
+    const diff = angle(bearing(p, dest) - s.view)
+    const d = Math.round(dist(p, dest))
     const next = s.route?.[s.idx + 2]
     const turn = next && angle(bearing(s.target, next) - bearing(s.route[s.idx], s.target)) > 0 ? 'R' : 'L'
     const a = el('compass')
     if (!a.children.length) a.innerHTML = arrow + '<span></span>'
     a.firstElementChild.style.transform = 'rotate(' + diff + 'rad)'
     a.lastElementChild.textContent =
-      d + ' m' + (next && d < 60 ? ' · ' + (turn === 'R' ? 'Right' : 'Left') : '')
+      (d >= 1000 ? (d / 1000).toFixed(1) + ' km' : d + ' m') +
+      (next && d < 60 ? ' · ' + (turn === 'R' ? 'Right' : 'Left') : '')
   } else text('compass', '')
   if (!isBattle(k)) {
     const small = w <= 650,
