@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0a172a">
+<title>Momo • Agency Wars</title>
+<link rel="icon" href="assets/momo.svg">
+<link rel="stylesheet" href="src/garage.css">
+</head>
+<body>
+<header><a href="./"><img alt="" src="assets/momo.svg">AGENCY WARS <i>/</i> SAVE MOMO</a><a class="exit" href="./">Game menu ↗</a></header>
+<main>
+<section class="info"><div class="role">01 &nbsp; / &nbsp; THE CREW</div><h1>MOMO<span>.</span></h1>
+<p class="slogan">Small bot. Big rescue.</p>
+<p class="story">He left for coffee and came back with a flight pack. Fly over Philly, light up the antenna or spin him around to see the engines.</p>
+<div class="go"><a href="./#philly">Fly with Momo <b>➜</b></a><a href="./">Start the story</a></div>
+</section>
+<section class="model" aria-label="Character viewer">
+<div class="rings"></div><div class="stamp" aria-hidden="true">01</div>
+<div class="fallback"><img src="assets/momo.svg" alt="Momo's new helmet"><p id="status">Warming up the engines…</p></div>
+<canvas aria-label="Interactive Momo. Drag to rotate. Use the left and right keys to turn." tabindex="0"></canvas>
+<div class="turn"><button id="left" title="Rotate left" aria-label="Rotate left">↶</button><button id="center">Front view</button><button id="right" title="Rotate right" aria-label="Rotate right">↷</button></div>
+</section>
+<section class="controls"><div class="lab"><span>Test drive</span><button id="pause">Pause motion</button></div>
+<div id="poses">
+<button data-act="Happy" aria-pressed="true">Hello</button><button data-act="Walk">Run</button><button data-act="Flight">Fly</button><button data-act="Ability">Pulse</button><button data-act="Worried">Worry</button><button data-act="Sleep">Sleep</button>
+</div><p id="note" aria-live="polite">Drag Momo to turn him. Tap a move to change his expression.</p></section>
+</main>
+<script type="module" src="src/garage.js"></script>
+</body></html>
