@@ -1,3 +1,7 @@
+import { exchange, validRecord, startFrame, endFrame, awardFight } from './brawl.js'
+import { mailTick } from './windways.js'
+import { belowTick, validBelow } from './underground.js'
+import { validFrequency, fieldTick, fieldCommand, grant, standing, signal } from './frequency.js'
 import { validCounty, survey, moveRegion, lookoutTick } from './travel.js'
 import { fly, altitude } from './terrain.js'
 import { challenge, stageKey, rank } from './navigation.js'
@@ -81,7 +85,12 @@ export function loadSave(raw) {
       a.hero > 2
     )
       return null
-    if (!Number.isInteger(a.hero) || !Number.isInteger(a.ride) || a.ride > 3 || typeof a.lighter !== 'boolean')
+    if (
+      !Number.isInteger(a.hero) ||
+      !Number.isInteger(a.ride) ||
+      a.ride > 3 ||
+      typeof a.lighter !== 'boolean'
+    )
       return null
     if (
       a.cards.some((x) => !Number.isInteger(x) || x < 0 || x >= 75) ||
@@ -143,6 +152,9 @@ export function loadSave(raw) {
       )
         return null
     }
+    if (!validRecord(a.fights)) return null
+    if (a.frequency !== undefined && (!validFrequency(a.frequency) || !validBelow(a.frequency.below)))
+      return null
     return a
   } catch {
     return null
@@ -416,6 +428,10 @@ function mark(s, quiet = false) {
   if (!quiet) instant(s, 'save')
 }
 export function settle(s) {
+  if (s.arena) {
+    awardFight(s)
+    return
+  }
   if (s.paid || !s.result) return
   s.paid = true
   const { save, side, job } = s,
@@ -559,7 +575,8 @@ function hurt(s, amount, from) {
     instant(s, 'block', 'Parried')
     return
   }
-  const damage = amount * (s.assisted ? 0.48 : 1) * (p.block ? 0.18 : 1)
+  const protection = s.frequency ? 1 - s.save.frequency.market.mods.armor * 0.12 : 1
+  const damage = amount * protection * (s.assisted ? 0.48 : 1) * (p.block ? 0.18 : 1)
   s.damage += damage
   p.health = Math.max(0, p.health - damage)
   p.grace = 0.62
@@ -614,9 +631,10 @@ function drive(s, dt, k) {
   p.braking = !!k.guard || throttle < -0.15
   const nitro = k.special && p.boost > 1 && throttle > 0
   const drift = k.guard && Math.abs(p.speed) > 8
-  const accel = 14 + stats[1] * 2
+  const turbo = s.frequency ? s.save.frequency.market.mods.boost : 0
+  const accel = 14 + stats[1] * 2 + turbo * 1.3
   p.speed += clamp(
-    (throttle >= 0 ? (nitro ? 36 + stats[1] : 24) : 10) * throttle - p.speed,
+    (throttle >= 0 ? (nitro ? 36 + stats[1] + 2 * turbo : 24) : 10) * throttle - p.speed,
     -dt * (throttle < 0 || drift ? 30 : 13),
     dt * (nitro ? 32 : accel),
   )
@@ -631,7 +649,7 @@ function drive(s, dt, k) {
   }
   p.drift = drift
   p.nitro = nitro
-  p.boost = clamp(p.boost + (nitro ? -30 : drift ? 22 : 5) * dt, 0, 100)
+  p.boost = clamp(p.boost + (nitro ? -30 + 3 * turbo : drift ? 22 : 5 + 2 * turbo) * dt, 0, 100)
   let turn = (drift ? 3.25 : 2.12) * clamp(Math.abs(p.speed) * 0.22, 0.5, 1)
   p.yaw += steer * dt * turn * (p.speed < -0.1 ? -1 : 1)
   const snap = (Math.round(p.yaw / (Math.PI / 2)) * Math.PI) / 2
@@ -754,25 +772,43 @@ function movement(s, dt, k) {
     momo = s.hero === 3
   if (k.turn) s.view += k.turn * dt * 2.45
   const a = aim(x, z) + s.view
-  if (k.block) p.parry = 0.23
+  if ((k.block || (k.guard && !p.holding)) && p.attack <= 0 && p.dodge <= 0) p.parry = 0.205
+  p.holding = !!k.guard
   p.block = !!k.guard && p.attack <= 0
-  if (k.dodge && p.cd <= 0) {
+  if (k.dodge && p.cd <= 0 && !(p.special && p.attack > 0)) {
     p.dodge = 0.31
-    p.cd = 0.88
+    p.cd = isBattle(s.k) || s.roamMode === 'fight' ? 0.64 : 0.88
     p.roll = len > 0.1 ? a : p.yaw + Math.PI
     instant(s, 'dash')
   }
-  if (k.jump && p.y === 0) {
+  if (k.jump && p.y === 0 && p.dodge <= 0) {
     p.vy = momo ? 7 : 5.8
     instant(s, 'jump')
   }
   p.vy -= dt * 17
+  const soaring =
+    s.frequency && !s.errand && s.roamMode !== 'fight' && (momo || s.save.frequency.market.mods.glide)
+  if (s.frequency) s.glide = false
+  if (soaring && k.jumpHeld && p.lift > 0 && (momo || (p.y > 0.04 && p.vy < 0))) {
+    s.glide = true
+    const rank = s.save.frequency.market.mods.glide
+    p.vy = momo ? clamp((5.5 + rank - p.y) * 3, -1, 5.3) : Math.max(-1.34 + 0.25 * rank, p.vy)
+    p.lift = Math.max(0, p.lift - dt * (14 - 2 * rank))
+  } else if (s.frequency && p.y === 0) p.lift = Math.min(100, p.lift + dt * 32)
   p.y = Math.max(0, p.y + p.vy * dt)
   if (p.y === 0) p.vy = 0
   p.speed =
     p.dodge > 0
       ? 11
-      : len * (k.run ? 7.8 : 5.1) * (s.hero === 1 ? 1.12 : 1) * (p.block ? 0.6 : 1) * (p.attack > 0 ? 0.47 : 1)
+      : len *
+        (k.run ? 7.8 : 5.1) *
+        (s.hero === 1 ? 1.12 : 1) *
+        (p.block ? 0.6 : 1) *
+        (p.attack > 0 ? 0.47 : 1)
+  if (s.frequency && s.roamMode !== 'fight' && p.dodge <= 0) {
+    p.speed *= 1 + 0.075 * s.save.frequency.skills[0]
+    if (soaring && k.jumpHeld && p.y > 0.7) p.speed *= 1.7 + 0.18 * s.save.frequency.market.mods.glide
+  }
   const [dx, dz] = dir(p.dodge > 0 ? p.roll : a)
   if (len > 0.05 && p.attack <= 0) p.yaw += angle(a - p.yaw) * Math.min(1, dt * 19)
   const u = p.x + dx * p.speed * dt,
@@ -780,7 +816,7 @@ function movement(s, dt, k) {
   if (s.ridge) fly(s, dt, k.jumpHeld || k.guard, u, v)
   else if (s.walls) mazeMove(s.walls, p, u, v)
   else streetMove(p, u, v)
-  if (isBattle(s.k)) {
+  if (isBattle(s.k) || (s.frequency && s.roamMode === 'fight')) {
     p.x = clamp(p.x, s.origin.x - 10, s.origin.x + 10)
     p.z = clamp(p.z, s.origin.z - 10, s.origin.z + 10)
   }
@@ -815,61 +851,6 @@ function sprint(s) {
     }
   }
   if (dist(p, s.target) < 5) goal(s)
-}
-function strike(s, k) {
-  const { p, foes } = s,
-    special = k.special && p.hype >= 100
-  if (p.attack > 0 || p.dodge > 0 || (!k.hit && !k.heavy && !special)) return
-  const heavy = !!k.heavy && !special
-  p.attack = special ? 0.87 : heavy ? 0.69 : 0.36
-  p.duration = p.attack
-  p.heavy = heavy
-  p.special = special
-  if (special) p.hype = 0
-  const targets = foes.filter((f) => f.hp > 0).sort((a, b) => dist(a, p) - dist(b, p))
-  const nearest = targets[0]
-  if (nearest && dist(nearest, p) < 5) p.yaw = bearing(p, nearest)
-  let connected = false
-  for (const f of targets) {
-    const d = dist(p, f)
-    if (
-      d > (special ? 6.5 : heavy ? 2.95 : 2.6) ||
-      (!special && Math.abs(angle(bearing(p, f) - p.yaw)) > (heavy ? 1.42 : 1))
-    )
-      continue
-    connected = true
-    const blocked = f.style === 1 && !heavy && !special && f.cd > 0.5 && f.stun <= 0
-    const damage =
-      (special ? 76 : blocked ? 5 : heavy ? 32 : p.combo % 3 === 2 ? 23 : 15) *
-      (1 + s.stats[2] * 0.085) *
-      (s.hero === 2 ? 1.13 : 1)
-    f.hp = Math.max(0, f.hp - damage)
-    f.hit = 0.19
-    if (!f.chief || special) {
-      f.stun = blocked ? 0 : special ? 1.7 : heavy ? 0.64 : 0.23
-      if (f.stun && f.wind > 0) {
-        f.wind = 0
-        f.cd = 0.48
-      }
-      const [x, z] = dir(bearing(p, f)),
-        force = special ? 3.2 : heavy ? 1.35 : 0.32
-      f.x = clamp(f.x + x * force, s.origin.x - 10, s.origin.x + 10)
-      f.z = clamp(f.z + z * force, s.origin.z - 10, s.origin.z + 10)
-    }
-    if (!special) p.hype = clamp(p.hype + (s.hero === 0 ? 12 : 9) + s.stats[2], 0, 100)
-    p.combo++
-    p.chain = 2.35
-    s.save.bestCombo = Math.max(s.save.bestCombo, p.combo)
-    if (!f.hp) {
-      f.died = 0.95
-      s.kos++
-      s.save.kos++
-      if (s.roam) s.save.coins += 8
-    }
-    instant(s, f.hp ? 'hit' : 'ko', blocked ? 'Guard' : f.hp ? Math.round(damage) : 'KO', f)
-  }
-  if (special) instant(s, 'super', 'Hype!')
-  else if (!connected) instant(s, 'swing')
 }
 // A live boss calls a district-specific floor pattern before each burst.
 function bossAttack(s) {
@@ -924,62 +905,21 @@ function battle(s, dt, k) {
     p.health = Math.min(maxHealth(s.save), p.health + 36)
     instant(s, 'gate', 'Coffee +36')
   }
-  strike(s, k)
-  const alive = foes.filter((f) => f.hp > 0)
-  let windups = alive.filter((f) => f.wind > 0).length
-  for (const f of foes) {
-    if (f.hp <= 0) {
-      f.died -= dt
-      continue
-    }
-    f.hit -= dt
-    f.stun -= dt
-    f.cd -= dt
-    f.rest -= dt
-    if (f.stun > 0) continue
-    const defend = s.k === 'H' && f.id % 2 === 1 && dist(f, p) > 3.4
-    const target = defend ? s.zoneCenter : p,
-      d = dist(f, target)
-    if (f.wind > 0) {
-      f.wind -= dt
-      if (f.wind <= 0) {
-        f.rest = 0.49
-        f.cd = f.chief ? 1.27 : 2.25
-        if (f.beacon && dist(f, s.zoneCenter) < 3.6) {
-          s.node -= s.assisted ? 3 : 6
-          instant(s, 'hurt', 'Signal down', s.zoneCenter)
-          if (s.node <= 0) out(s, 'The beacon went dark. Fight close to the blue ring.')
-        } else if (dist(f, p) < f.radius && p.y < 1.2) hurt(s, f.chief ? 22 : f.style === 2 ? 16 : 10, f)
-      }
-      continue
-    }
-    if (f.rest > 0) continue
-    f.yaw = bearing(f, target)
-    if (d < (f.chief ? 3.4 : 2.1) && f.cd <= 0 && windups < 2) {
-      f.radius = f.chief ? 4.45 : f.style === 2 ? 3.2 : 2.72
-      f.wind = f.total = (f.chief ? 0.95 : f.style === 3 ? 0.51 : 0.76) + (s.assisted ? 0.33 : 0)
-      f.beacon = defend
-      windups++
-      continue
-    }
-    const [a, b] = dir(f.yaw)
-    const speed = d > 1.52 ? f.pace : d < 1.14 ? -1 : 0
-    const flank = d > 2.5 && d < 6 && f.id !== 0 ? 0.85 * f.turn : 0
-    let x = speed * a + b * flank,
-      z = speed * b - a * flank
-    for (const m of alive)
-      if (f !== m && dist(f, m) < 1.27) {
-        x += 2.7 * (f.x - m.x)
-        z += 2.7 * (f.z - m.z)
-      }
-    f.x = clamp(f.x + x * dt, origin.x - 10, origin.x + 10)
-    f.z = clamp(f.z + z * dt, origin.z - 10, origin.z + 10)
-    f.moving = Math.abs(speed) > 0.2
+  const alive = exchange(s, dt, k, hurt)
+  if (s.arena) {
+    endFrame(s)
+    return
   }
   if (s.k === 'K' && dist(p, s.zoneCenter) < 4.7) s.bar = Math.min(100, s.bar + dt * (alive.length ? 7 : 22))
   if (!alive.length && !s.result) {
     if (s.roam) {
       s.roamMode = 'walk'
+      p.attack = 0
+      p.strike = null
+      p.special = false
+      p.combo = 0
+      p.lock = null
+      p.answer = 0
       if (s.blockID != null && !s.save.liberated.includes(s.blockID)) s.save.liberated.push(s.blockID)
       s.eventsAt = s.eventsAt.filter((e) => e.id !== s.blockID)
       s.save.coins += 100
@@ -988,6 +928,12 @@ function battle(s, dt, k) {
       s.pickup = null
       s.roamTimer = 24
       s.heat = 2
+      if (s.frequency) {
+        grant(s, 60)
+        standing(s.save.frequency, 0, 5)
+        standing(s.save.frequency, 2, -2)
+        s.nextField = 0
+      }
       instant(s, 'gate', 'Block clear +$100')
       return
     }
@@ -1036,12 +982,14 @@ function sneak(s, dt, k) {
   }
 }
 export function carNear(s) {
-  return [...s.parked, ...s.cars].filter((q) => dist(s.p, q) < 5).sort((a, b) => dist(s.p, a) - dist(s.p, b))[0]
+  return [...s.parked, ...s.cars]
+    .filter((q) => dist(s.p, q) < 5)
+    .sort((a, b) => dist(s.p, a) - dist(s.p, b))[0]
 }
 function roam(s, dt, k) {
   const p = s.p
   s.roamTimer = Math.max(0, s.roamTimer - dt)
-  if (s.pin && dist(p, s.pin) < 8) {
+  if (!s.frequency && s.pin && dist(p, s.pin) < 8) {
     s.pin = null
     instant(s, 'gate', 'Arrived')
   }
@@ -1051,7 +999,8 @@ function roam(s, dt, k) {
   }
   const night = (Math.floor(s.day / 60) + 9) % 24
   s.night = night >= 18 || night < 6
-  if (k.action) {
+  if (s.frequency && fieldCommand(s, k, k.action && !!carNear(s))) return
+  if (k.action && !s.mail && !s.errand) {
     if (s.car) {
       s.parked = [{ x: p.x, z: p.z, yaw: p.yaw }]
       s.car = false
@@ -1081,14 +1030,27 @@ function roam(s, dt, k) {
   else {
     movement(s, dt, k)
     if (s.roamMode === 'fight') battle(s, dt, k)
-    else if (s.roamTimer <= 0) {
+    else if (s.roamTimer <= 0 && !s.mail) {
       const zone = s.eventsAt.find((e) => dist(e, p) < 9)
       if (zone) {
         s.origin = { x: zone.x, z: zone.z }
         s.zone = districtOf(zone)
         s.blockID = zone.id
         s.roamMode = 'fight'
+        if (s.frequency) {
+          s.n = 1
+          s.idx = 0
+          s.p.y = s.p.vy = 0
+          s.scan = 0
+        }
         spawnWave(s)
+        if (s.frequency) {
+          const f = s.save.frequency
+          // A powered block gives Momo a charged team move. Local friends deter a rival.
+          if (f.power[s.zone]) p.hype = 100
+          if (f.market.rep[0] >= 20 && s.foes.length > 1) s.foes.pop()
+          if (f.market.rep[2] >= 20) for (const enemy of s.foes) enemy.cd += 1.7
+        }
       }
     }
   }
@@ -1096,6 +1058,22 @@ function roam(s, dt, k) {
 // Real input and the replay harness share this simulation. No level skips or wall-clock waits.
 export function tick(s, dt, k = {}) {
   if (s.result) return
+  if ((isBattle(s.k) || s.roamMode === 'fight') && s.freeze > 0) {
+    // Preserve one tap throughout the short impact hold, even on a low frame rate.
+    const frozen = Math.min(s.freeze, dt)
+    s.freeze -= frozen
+    dt -= frozen
+    if (dt <= 0) {
+      for (const button of ['pressedAttack', 'heavy', 'hit', 'special', 'dodge', 'jump', 'block', 'guard'])
+        if (k[button]) (s.buffered ??= {})[button] = true
+      return
+    }
+  }
+  if (s.buffered) {
+    k = { ...k, ...s.buffered }
+    s.buffered = null
+  }
+  s.punchZoom = Math.max(0, (s.punchZoom || 0) - dt * 4.9)
   s.t += dt
   s.scan = Math.max(0, s.scan - dt)
   s.save.time += dt
@@ -1104,6 +1082,8 @@ export function tick(s, dt, k = {}) {
   const { p } = s
   for (const key of ['grace', 'pulse', 'hurt', 'attack', 'chain', 'cd', 'dodge', 'timeout', 'parry', 'flash'])
     p[key] = Math.max(0, (p[key] || 0) - dt)
+  if (s.arena && startFrame(s, dt, k)) return
+  if (s.underground) return belowTick(s, dt, k)
   if (s.metro) {
     moveRegion(s, dt, k)
     return
@@ -1121,7 +1101,7 @@ export function tick(s, dt, k = {}) {
     else if (dist(p, s.target) < 2.7) won(s)
     return
   }
-  if (k.reset) recover(s)
+  if (k.reset && !s.mail && !s.arena && s.roamMode !== 'fight') recover(s)
   if (s.k === 'P') return
   if (s.k === 'J') return song(s, dt, k)
   if (s.timed) {
@@ -1130,8 +1110,29 @@ export function tick(s, dt, k = {}) {
   }
   if (!s.walls && !isBattle(s.k))
     s.cars = traffic(p, s.t).filter((q) => q.id !== s.claimed && (s.roam || s.car || dist(p, q) > 4))
-  if (s.roam) roam(s, dt, k)
-  else if (s.car) drive(s, dt, k)
+  if (s.roam) {
+    roam(s, dt, k)
+    if (s.frequency) {
+      if (s.result) {
+        // Respawn at the edge of the encounter. A loss cannot advance the old campaign.
+        const home = s.save.frequency.pos
+        Object.assign(p, { x: home.x, z: home.z, y: 0, vy: 0, speed: 0, health: maxHealth(s.save), grace: 3 })
+        s.car = false
+        s.foes = []
+        s.rivals = []
+        s.pickup = null
+        s.roamTimer = 14
+        s.roamMode = 'walk'
+        s.heat = 0
+        s.result = null
+        s.view = home.view
+        signal(s, 'gate', 'Regrouped · The block is still contested')
+      }
+      if (s.mail) mailTick(s, dt, k)
+      if (s.t >= s.nextField) fieldTick(s, dt, !s.car && !!carNear(s))
+      else fieldTick(s, dt)
+    }
+  } else if (s.car) drive(s, dt, k)
   else {
     movement(s, dt, k)
     if (isBattle(s.k)) battle(s, dt, k)
@@ -1139,11 +1140,12 @@ export function tick(s, dt, k = {}) {
     if (s.k === 'F') sprint(s)
     if (s.k === 'C' && dist(p, s.target) < 2.75) won(s)
   }
-  if (!s.walls && !isBattle(s.k)) {
+  if (!s.walls && !isBattle(s.k) && !s.mail && !s.underground) {
     for (let i = 0; i < cards.length; i++)
       if (Math.abs(cards[i].x - p.x) < 3 && dist(cards[i], p) < 3 && !s.save.cards.includes(i)) {
         s.save.cards.push(i)
         s.save.coins += 50
+        if (s.frequency) grant(s, 12)
         instant(s, 'gate', 'Calling card +$50')
       }
   }
