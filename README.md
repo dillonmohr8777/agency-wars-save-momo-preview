@@ -74,4 +74,4 @@ Mac and [Sean](https://dillonmohr8777.github.io/agency-wars-save-momo-preview/#s
 
 ## Replays
 
-Chapters lets you revisit completed missions and watch the unlocked scenes again. Replays copy the active save and protect the main checkpoint. Auto continue can be paused at each stage or turned off in Options. The original save format accepts older slots.
+Chapters lets you revisit completed missions and watch the unlocked scenes again. Replays keep improved stage medals while protecting cash, difficulty, story progress and the main checkpoint. Auto continue can be paused at each stage or turned off in Options. The original save format accepts older slots.
