@@ -1,0 +1,207 @@
+/* Market controls live inside the game's existing keyboard and touch panel. */
+.mx {
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.mx .mx-ledger,
+.mx .tabs,
+.mx .mx-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mx .mx-ledger {
+  font: 16px/1.2 Label;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+  margin: 4px 0 15px;
+  border-block: 1px solid #3b4c61;
+  padding: 10px 0;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.mx .mx-ledger b {
+  color: var(--gold);
+  font-size: 1.4em;
+}
+.mx .mx-ledger strong {
+  font-weight: inherit;
+  color: white;
+}
+.mx-chip {
+  display: inline-block;
+  width: 1.28em;
+  height: 1.28em;
+  margin-right: 0.3em;
+  vertical-align: -0.23em;
+  stroke-width: 1.85;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  fill: none;
+}
+.mx-0 {
+  stroke: #ff935d;
+}
+.mx-1 {
+  stroke: #65d8f2;
+}
+.mx-2 {
+  stroke: #f5e5bd;
+}
+.mx .mx-feed {
+  color: var(--cyan);
+}
+.mx .tabs {
+  flex-wrap: nowrap;
+}
+.mx .tabs button {
+  flex: 1;
+  font-size: 17px;
+  letter-spacing: 0.04em;
+  min-height: 44px;
+  padding: 0.4em 0.2em;
+}
+.mx .tabs button.on:focus-visible,
+.mx .tabs button.on.selected {
+  outline: 2px solid var(--cream);
+  outline-offset: 1px;
+}
+.mx .mx-story {
+  border-left: 3px solid var(--cyan);
+  padding: 10px 14px;
+  margin: 10px 0 14px;
+  background: #0b1628;
+}
+.mx .mx-story b {
+  font: 21px/1.1 Label;
+  letter-spacing: 0.024em;
+  text-transform: uppercase;
+}
+.mx .mx-story p {
+  margin: 6px 0 0;
+  font-size: 15px;
+  line-height: 1.36;
+}
+.mx .row {
+  font-size: 19px;
+  padding: 10px 14px;
+  gap: 7px;
+  line-height: 1.1;
+  margin: 7px 0;
+}
+.mx .row:disabled {
+  color: #bcc9d6;
+  background: #14253a;
+  opacity: 1;
+}
+.mx .row:disabled span {
+  color: #adbdcc;
+}
+.mx .row:disabled .mx-rank i.built {
+  background: #6595a8;
+}
+.mx .row span {
+  line-height: 1.2;
+  max-width: 46%;
+}
+.mx small {
+  display: block;
+  margin-top: 4px;
+  color: #bed2e6;
+  font: 14px/1.15 Label;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.mx .mx-status {
+  color: #a9bfd1;
+  border-top: 1px solid #3b4c61;
+  font: 14px/1.16 Label;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  padding-top: 10px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.mx .mx-status small {
+  margin: 0;
+  color: var(--gold);
+}
+.mx .tiny {
+  text-transform: none;
+  margin: 7px 0 10px;
+  font: 14px/1.36 Body;
+  letter-spacing: normal;
+}
+.mx .mx-exchange > div {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 7px;
+  border-bottom: 1px solid #3b4c61;
+}
+.mx .mx-exchange b {
+  font: 19px/1 Label;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+}
+.mx .mx-exchange .row {
+  border-left-width: 2px;
+  padding: 8px;
+  gap: 4px;
+}
+.mx-rank {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 0.52em;
+  vertical-align: middle;
+}
+.mx-rank i {
+  display: inline-block;
+  width: 6px;
+  height: 11px;
+  background: #4f6377;
+  transform: skew(-13deg);
+}
+.mx-rank .built {
+  background: var(--cyan);
+}
+@container (max-width: 365px) {
+  .mx .row,
+  .mx .mx-exchange b {
+    font-size: 17px;
+  }
+  .mx .row {
+    padding: 9px 8px;
+  }
+  .mx .row span,
+  .mx .tabs button {
+    font-size: 15px;
+  }
+  .mx .mx-ledger {
+    font-size: 14px;
+    letter-spacing: 0.01em;
+  }
+  .mx .mx-ledger .mx-chip {
+    width: 1em;
+    height: 1em;
+    margin-right: 0.18em;
+    vertical-align: -0.16em;
+  }
+  .mx .mx-story {
+    padding: 10px;
+  }
+  .mx .mx-exchange .row {
+    flex-direction: column;
+    justify-content: center;
+  }
+  .mx .mx-exchange .row span {
+    max-width: none;
+  }
+}
+
+@container (max-width: 288px) {
+  .mx .mx-ledger .mx-chip {
+    display: none;
+  }
+}

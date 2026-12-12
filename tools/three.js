@@ -59,3 +59,6 @@ export {
 } from 'three'
 export { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 export { LineSegments, WebGLRenderTarget, SpotLight, PointLight } from 'three'
+export { Bone, Skeleton, SkinnedMesh, Uint16BufferAttribute } from 'three'
+export { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+export { VideoTexture } from 'three'

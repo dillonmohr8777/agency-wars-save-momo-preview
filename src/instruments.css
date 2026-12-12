@@ -1,0 +1,1495 @@
+/* Keep the middle of the frame clear. The top row sizes itself to the current
+   mission text; the radar and tach follow that row on touch screens. */
+#hud {
+  --safe: clamp(14px, 2.25vmin, 32px);
+  --left: max(var(--safe), env(safe-area-inset-left));
+  --right: max(var(--safe), env(safe-area-inset-right));
+  --top: max(var(--safe), env(safe-area-inset-top));
+  --base: max(var(--safe), env(safe-area-inset-bottom));
+  --gap: 10px;
+  --face: #08192bec;
+  --fine: #acd3dd4d;
+  --pale: #fff6e4;
+  --mint: #79efda;
+  --amber: #ffca60;
+  --soft: #cfdee8;
+  --key: clamp(46px, 12.4vmin, 68px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-rows: auto auto 1fr;
+  align-items: start;
+  gap: var(--gap);
+  padding: var(--top) var(--right) var(--base) var(--left);
+  color: var(--pale);
+  font-variant-numeric: tabular-nums;
+}
+
+#hud :is(#objective, #meter, #pause, #hint, #compass, #plus, #radio, #interact) {
+  border: 1px solid var(--fine);
+  border-radius: 10px;
+  background: var(--face);
+  box-shadow: 0 4px 14px #020b1830;
+}
+#objective,
+#meter,
+#pause {
+  position: static;
+  grid-row: 1;
+}
+#hud #objective {
+  grid-column: 1;
+  justify-self: start;
+  width: fit-content;
+  max-width: min(37vw, 400px);
+  min-width: min(190px, 29vw);
+  padding: 11px 17px 12px 15px;
+  border-left: 3px solid var(--amber);
+  overflow-wrap: anywhere;
+}
+#place {
+  color: var(--amber);
+  font: 14px/1.1 Label;
+  letter-spacing: 0.105em;
+}
+#task {
+  font:
+    800 clamp(18px, 2.55vh, 25px)/1.12 Body,
+    sans-serif;
+  text-transform: none;
+  letter-spacing: -0.035em;
+  margin: 5px 0 4px;
+  text-wrap: balance;
+}
+#count,
+#meterline {
+  color: var(--soft);
+  font:
+    600 13px/1.25 Body,
+    sans-serif;
+  text-transform: none;
+  letter-spacing: 0;
+}
+#hud #meter {
+  grid-column: 2;
+  padding: 11px 14px;
+  width: clamp(160px, 14vw, 224px);
+}
+#name {
+  font: 19px/1.07 Label;
+  letter-spacing: 0.04em;
+}
+#name span {
+  color: var(--amber);
+  font:
+    750 14px/1 Body,
+    sans-serif;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+#meter i,
+#meter i + i {
+  background: #365366;
+  margin: 7px 0;
+  height: 5px;
+  border-radius: 4px;
+  transform: none;
+}
+#meter b {
+  background: #ff805c;
+}
+#meter b#energy {
+  background: var(--mint);
+}
+#meterline {
+  font-size: 12px;
+}
+#hud.surveying #meter i:first-of-type,
+#hud.pedestrian #meter i,
+#hud.puzzle #meter i {
+  display: none;
+}
+#hud.pedestrian #meterline,
+#hud.puzzle #meterline {
+  margin-top: 6px;
+}
+#hud #pause {
+  grid-column: 3;
+  width: 46px;
+  height: 46px;
+  font-size: 21px;
+}
+#hud #pause:is(:hover, :focus-visible, :active) {
+  color: var(--ink);
+  background: var(--amber);
+}
+#hud #compass {
+  top: var(--top);
+  font-size: 20px;
+  padding: 8px 14px;
+  color: var(--amber);
+  border-radius: 24px;
+  gap: 8px;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+#compass svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+#hud #plus {
+  top: calc(var(--top) + 58px);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 39vw;
+  padding: 8px 14px;
+  color: var(--pale);
+  font:
+    600 14px/1.3 Body,
+    sans-serif;
+  text-transform: none;
+  text-wrap: balance;
+}
+#hud #radio {
+  border-left: 3px solid var(--mint);
+  bottom: calc(var(--base) + 68px);
+  font-weight: 550;
+}
+#radio b {
+  color: var(--mint);
+}
+
+/* Both round instruments are driven by simulation values. */
+#hud #openmap {
+  left: var(--left);
+  right: auto;
+  top: auto;
+  bottom: var(--base);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px #0b1a2aef,
+    0 0 0 3px #e6f1f0c2,
+    0 4px 16px #06111e70;
+  background: #0c1d30;
+}
+#openmap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+#hud.maze #openmap {
+  border-radius: 4px;
+}
+#hud #openmap:focus-visible {
+  outline-offset: 6px;
+}
+#hud #openmap::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 14px #0413236b;
+}
+#hud.motor #dashboard {
+  --dial: clamp(148px, 13.5vw, 196px);
+  display: grid;
+  grid-template: 1fr / 1fr;
+  bottom: var(--base);
+  top: auto;
+  right: var(--right);
+  place-items: center;
+  width: var(--dial);
+  height: var(--dial);
+  border-radius: 50%;
+  padding: 0;
+  filter: none;
+  gap: 0;
+  background: radial-gradient(ellipse at top, #18344ad9, #071829f5 80%);
+  box-shadow:
+    0 0 0 1px var(--fine),
+    0 4px 16px #06111e4d;
+  color: var(--pale);
+}
+#dashboard > :is(svg, div, small) {
+  grid-area: 1/1;
+}
+#dashboard > svg {
+  width: 100%;
+  align-self: start;
+}
+#hud #dashboard div {
+  flex-direction: column;
+  gap: 2px;
+  margin-top: calc(var(--dial) * -0.025);
+  align-items: center;
+}
+#hud #dashboard strong {
+  font: italic calc(var(--dial) * 0.32)/0.97 Label;
+  letter-spacing: -0.04em;
+}
+#hud #dashboard span {
+  font: calc(var(--dial) * 0.082)/1 Label;
+  letter-spacing: 0.14em;
+  align-self: center;
+  color: var(--soft);
+}
+#hud #dashboard #gear {
+  position: absolute;
+  left: 50%;
+  top: 72%;
+  transform: translateX(-50%);
+  width: 1.2em;
+  height: 1.15em;
+  border-radius: 4px;
+  font: calc(var(--dial) * 0.1)/1 Label;
+  background: var(--amber);
+}
+#hud #dashboard small {
+  align-self: end;
+  margin-bottom: 6%;
+  color: var(--mint);
+  font: calc(var(--dial) * 0.063)/1 Label;
+  letter-spacing: 0.12em;
+}
+#dashboard i {
+  display: none;
+}
+
+/* Bottom controls. A context action is kept separate from held movement keys. */
+#hud #hint {
+  left: 50%;
+  bottom: var(--base);
+  right: auto;
+  max-width: calc(100% - 2 * clamp(176px, 17vw, 248px));
+  width: max-content;
+  gap: 7px 15px;
+  padding: 9px 14px;
+  justify-content: center;
+  flex-wrap: wrap;
+  transform: translateX(-50%);
+  font:
+    600 12px/1 Body,
+    sans-serif;
+  letter-spacing: -0.015em;
+  text-transform: none;
+}
+#hint span {
+  display: inline-flex;
+  align-items: center;
+}
+#hud kbd {
+  background: #243c51;
+  box-shadow: none;
+  color: var(--pale);
+  border: 1px solid #90acbc6b;
+  padding: 3px 6px;
+  margin-right: 6px;
+  text-transform: uppercase;
+  font-size: 14px;
+  border-radius: 5px;
+}
+#hud #interact {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--base) + 80px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: max-content;
+  max-width: 56vw;
+  padding: 9px 16px;
+  background: var(--amber);
+  color: #0b1d31;
+  font:
+    800 15px/1.2 Body,
+    sans-serif;
+  min-height: 46px;
+  touch-action: none;
+}
+#hud #interact.pressed {
+  background: var(--mint);
+}
+#hud.touch #interact kbd {
+  display: none;
+}
+#touchpad {
+  position: absolute;
+  inset: 0;
+}
+#stick {
+  bottom: var(--base);
+  left: var(--left);
+  width: clamp(94px, 26vmin, 144px);
+  border: 1px solid #e9f5f695;
+  box-shadow:
+    inset 0 0 0 7px #06172a4a,
+    0 2px 12px #020b182e;
+  background: #091e3299;
+}
+#stick div {
+  background: #fff6e4df;
+  border-color: var(--pale);
+  box-shadow: 0 2px 12px #00162482;
+}
+#stick::before,
+#stick::after {
+  content: '';
+  position: absolute;
+  inset: 10% 48%;
+  background: #d9edf8a3;
+  border-radius: 3px;
+}
+#stick::after {
+  transform: rotate(90deg);
+}
+#stick div {
+  z-index: 1;
+}
+#touchbuttons {
+  right: var(--right);
+  bottom: var(--base);
+  grid-template-columns: repeat(3, var(--key));
+  gap: 7px;
+}
+#touchbuttons:has(> :last-child:nth-child(4)) {
+  grid-template-columns: repeat(2, var(--key));
+}
+#touchbuttons > :nth-child(4):nth-last-child(2) {
+  grid-column: 2;
+}
+#touchbuttons button {
+  width: var(--key);
+  border: 1px solid #fff7e6a6;
+  background: #091a2ddc;
+  color: var(--pale);
+  font: clamp(11px, 2.95vmin, 14px)/1 Label;
+  letter-spacing: 0.045em;
+  box-shadow:
+    inset 0 -3px 0 #07111a7a,
+    0 3px 9px #020a1533;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+#touchbuttons button svg {
+  width: 40%;
+  height: 40%;
+  stroke: currentColor;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+#touchbuttons button.primary {
+  color: #0d1c30;
+  background: var(--amber);
+  border-color: #ffecb8;
+  box-shadow:
+    inset 0 -3px 0 #ad6a18a3,
+    0 3px 9px #020a1552;
+}
+#touchbuttons button.pressed {
+  border-color: var(--mint);
+  background: var(--mint);
+  color: #07182b;
+}
+
+#hud.touch #openmap,
+#hud.touch.motor #dashboard {
+  position: relative;
+  inset: auto;
+  grid-area: 2/1/3/-1;
+}
+#hud.touch.motor #dashboard {
+  justify-self: end;
+  --dial: clamp(105px, 14vw, 140px);
+  padding: 0;
+}
+#hud.touch #interact,
+#hud.touch #radio {
+  bottom: calc(var(--base) + var(--key) * 2 + 20px);
+}
+#hud:has(#interact:not([hidden])) #radio {
+  top: var(--top);
+  bottom: auto;
+}
+#music {
+  width: min(89vw, 850px, 113vh);
+  height: auto;
+  aspect-ratio: 1000 / 330;
+  border: 1px solid #425f76;
+  border-radius: 9px;
+}
+#board button,
+#activity .aid {
+  border-radius: 8px;
+}
+#board button.live {
+  background: #153f49;
+  border-color: #68e3cd;
+}
+#board button.live svg {
+  fill: #79efda;
+  stroke: #79efda;
+}
+#board button.cursor,
+#board button:hover {
+  border-color: var(--gold);
+}
+
+@media (max-width: 1030px) {
+  #hud #hint {
+    gap: 6px 10px;
+    padding: 7px 10px;
+  }
+  #hud #radio {
+    bottom: calc(var(--base) + 90px);
+  }
+}
+@media (max-width: 700px), (max-height: 540px) {
+  #hud {
+    --safe: clamp(10px, 3vmin, 14px);
+    --gap: 8px;
+  }
+  #hud #openmap,
+  #hud.motor #dashboard {
+    position: relative;
+    inset: auto;
+    grid-area: 2/1/3/-1;
+  }
+  #hud.motor #dashboard,
+  #hud.touch.motor #dashboard {
+    --dial: clamp(82px, 25vmin, 105px);
+    justify-self: end;
+  }
+  #hud #dashboard small {
+    display: none;
+  }
+  #hud.motor #dashboard strong {
+    font-size: calc(var(--dial) * 0.34);
+  }
+  #hud.motor #dashboard span {
+    font-size: 10px;
+  }
+  #hud.motor #dashboard #gear {
+    font-size: 13px;
+    top: 74%;
+    width: 1.2em;
+    height: 1.1em;
+  }
+  #hud #objective {
+    padding: 7px 10px;
+    min-width: 0;
+    max-width: min(100%, 39vw);
+  }
+  #task {
+    font-size: 16px;
+    margin: 3px 0;
+  }
+  #place {
+    font-size: 12px;
+    letter-spacing: 0.06em;
+  }
+  #count,
+  #meterline {
+    font-size: 11px;
+  }
+  #hud #meter {
+    width: clamp(103px, 27vw, 165px);
+    padding: 8px 9px;
+  }
+  #meter i,
+  #meter i + i {
+    margin: 5px 0;
+    height: 4px;
+  }
+  #name {
+    font-size: 16px;
+    gap: 4px;
+  }
+  #name span {
+    font-size: 12px;
+  }
+  #hud #pause {
+    width: 44px;
+    height: 44px;
+  }
+  #hud #hint {
+    max-width: 95vw;
+    font-size: 11px;
+  }
+  #hud #plus {
+    font-size: 12px;
+    padding: 6px 9px;
+  }
+  #hud #compass {
+    font-size: 16px;
+    padding: 7px 10px;
+    gap: 6px;
+  }
+  #compass svg {
+    width: 17px;
+    height: 17px;
+  }
+}
+@media (max-width: 700px) {
+  #hud #objective {
+    max-width: 100%;
+    min-width: min(100%, 145px);
+  }
+  #hud #compass {
+    position: static;
+    grid-area: 2/1/3/-1;
+    justify-self: center;
+    transform: none;
+    max-width: 35vw;
+    margin-top: 6px;
+  }
+  #hud #plus {
+    position: static;
+    grid-area: 3/1/4/-1;
+    justify-self: center;
+    max-width: 85vw;
+    transform: none;
+  }
+  #hud #radio {
+    font-size: 13px;
+    padding: 8px 10px;
+  }
+  #hud #interact {
+    max-width: 82vw;
+    font-size: 14px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #hud #objective {
+    max-width: 37vw;
+  }
+  #hud #plus {
+    position: absolute;
+    top: calc(var(--top) + 64px);
+    transform: translateX(-50%);
+    max-width: 41vw;
+    grid-area: auto;
+  }
+  #hud #compass {
+    position: absolute;
+    top: var(--top);
+    left: 50%;
+    max-width: 19vw;
+    margin-top: 0;
+    transform: translateX(-50%);
+    grid-area: auto;
+  }
+  #hud #radio,
+  #hud.touch #interact,
+  #hud.touch #radio {
+    bottom: var(--base);
+    max-width: 40vw;
+  }
+  #hud:not(.touch) #radio,
+  #hud:not(.touch) #interact {
+    bottom: calc(var(--base) + 74px);
+  }
+  #hud #interact {
+    padding: 8px 12px;
+  }
+}
+@media (max-width: 365px) {
+  #hud {
+    --gap: 5px;
+    --key: 45px;
+  }
+  #hud #meter {
+    padding: 7px;
+    width: 101px;
+  }
+  #hud #objective {
+    padding: 7px 8px;
+  }
+  #task {
+    font-size: 14px;
+  }
+  #name {
+    font-size: 14px;
+  }
+  #name span {
+    font-size: 11px;
+  }
+  #place {
+    font-size: 11px;
+  }
+}
+
+/* Use the panel's available width for destinations and the chart together.
+   The same form remains usable when the on-screen keyboard opens. */
+#screen.atlas,
+#screen:has(.panel > #map) {
+  padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+    max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+}
+#screen.atlas .panel,
+#screen .panel:has(> #map) {
+  max-height: 100%;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  border: 1px solid #7795a5;
+  border-radius: 14px;
+  padding: clamp(15px, 3vmin, 30px);
+  box-shadow: 0 16px 60px #020b1866;
+  background: #0d2034;
+}
+#screen.atlas .panel::before,
+#screen .panel:has(> #map)::before {
+  content: none;
+}
+#screen.atlas .panel {
+  width: min(945px, 100%);
+}
+#screen.atlas .panel .tag,
+#screen .panel:has(> #map) .tag {
+  margin-bottom: 6px;
+  font-size: 14px;
+}
+#screen.atlas .tag::before,
+#screen .panel:has(> #map) .tag::before {
+  background: #72e4d0;
+}
+#screen.atlas .panel h2,
+#screen .panel:has(> #map) h2 {
+  margin-bottom: 15px;
+  transform: none;
+  font-size: clamp(28px, 4.8vmin, 46px);
+}
+#screen .panel:has(> #map) .tiny,
+#screen.atlas .panel .tiny,
+#screen.atlas .geo-foot {
+  font:
+    550 13px/1.38 Body,
+    sans-serif;
+  color: #c3d4de;
+  text-transform: none;
+  letter-spacing: 0;
+  margin: 0;
+}
+#screen.atlas .geo-foot {
+  border-top: 1px solid #365063;
+  padding-top: 12px;
+  margin-top: 14px;
+  font-size: 12px;
+}
+#screen.atlas .geo-foot a {
+  color: #8ff4df;
+  text-underline-offset: 3px;
+}
+.survey {
+  align-items: stretch;
+  gap: clamp(15px, 3vw, 32px);
+}
+.survey .geo-controls,
+.survey .chart,
+.survey .geo-list {
+  display: grid;
+  align-content: center;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+}
+.survey .geo-controls,
+.survey .chart {
+  align-content: space-between;
+}
+.survey .geo-nav {
+  margin: 0;
+  gap: 8px;
+}
+.survey .geo-modes {
+  grid-template-columns: 0.78fr 1fr 1.16fr;
+}
+.survey .geo-travel:has(.geo-cancel) {
+  grid-template-columns: 1fr 1fr 0.85fr;
+}
+.survey .geo-nav button {
+  background: #19354c;
+  border: 1px solid #47687d;
+  color: #f8f3e3;
+  font: 17px/1.05 Label;
+  padding: 7px 5px;
+  min-height: 44px;
+  border-radius: 7px;
+  text-decoration: none;
+  letter-spacing: 0.03em;
+}
+.survey .geo-nav button.geo-main {
+  background: #ffcb62;
+  border-color: #ffcb62;
+  color: #081a2e;
+}
+.survey .geo-nav button.street-run {
+  color: #ffdb8f;
+}
+.survey .geo-nav button small {
+  font-size: 0.8em;
+  white-space: nowrap;
+}
+.survey .geo-nav button.geo-cancel {
+  color: #ffc7af;
+}
+.survey .geo-nav button:enabled:is(:hover, :focus-visible, .selected) {
+  background: #bdf7eb;
+  border-color: #bdf7eb;
+  color: #102234;
+}
+.survey .geo-controls :is(input, select) {
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  border-radius: 7px;
+  background: #0b1a2b;
+  border-color: #4e6c82;
+  font-weight: 570;
+  color: #fff7e9;
+}
+.survey .geo-controls :is(input, select):focus {
+  outline: 2px solid #6cdec9;
+  outline-offset: 1px;
+}
+#screen.atlas .panel #where {
+  margin: 3px 0 0;
+  color: #7ae9d5;
+  font: 17px/1.12 Label;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.survey .chart #map {
+  width: min(45dvh, 100%);
+  margin: 0 auto;
+  border: 1px solid #547388;
+  border-radius: 8px;
+}
+@media (min-width: 681px), (orientation: landscape) {
+  #screen .panel:has(> #map) {
+    width: min(875px, 100%);
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-rows: 1fr repeat(9, auto) 1fr;
+    gap: 0 clamp(14px, 3vw, 32px);
+    align-items: center;
+  }
+  #screen .panel:has(> #map)::before {
+    content: '';
+    position: static;
+    background: none;
+    height: 0;
+    grid-area: 1 / 2;
+  }
+  #screen .panel:has(> #map) > :not(#map) {
+    grid-column: 2;
+  }
+  #screen .panel > #map {
+    grid-area: 1 / 1 / 12 / 2;
+    justify-self: center;
+    width: min(73dvh, 100%);
+    margin: 0;
+  }
+}
+@media (max-width: 680px) and (orientation: portrait) {
+  #screen.atlas .panel,
+  #screen .panel:has(> #map) {
+    padding: 14px;
+  }
+  #screen.atlas .panel h2 {
+    margin-bottom: 10px;
+  }
+  #screen.atlas .panel .tag {
+    font-size: 12px;
+  }
+  .survey {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .survey .chart #map {
+    width: min(32dvh, 100%);
+  }
+  .survey .geo-controls,
+  .survey .chart,
+  .survey .geo-list,
+  .survey .geo-nav {
+    gap: 6px;
+  }
+  .survey .geo-nav button {
+    font-size: 15px;
+  }
+  .survey .geo-nav button small {
+    display: block;
+    font-size: 12px;
+  }
+  #screen.atlas .panel .tiny,
+  #screen.atlas .geo-foot {
+    font-size: 11px;
+  }
+  #screen.atlas .geo-foot {
+    padding-top: 8px;
+    margin-top: 9px;
+  }
+  #screen .panel > #map {
+    width: min(54dvh, 100%);
+  }
+}
+@media (max-width: 680px) and (max-height: 765px) and (orientation: portrait) {
+  #screen.atlas .panel {
+    padding: 10px;
+  }
+  #screen.atlas .panel h2 {
+    font-size: 24px;
+    margin-bottom: 7px;
+  }
+  .survey .chart {
+    grid-template-columns: 1.2fr 1fr;
+    align-items: center;
+  }
+  .survey .chart #map {
+    width: min(29dvh, 100%);
+  }
+  .survey .chart .geo-nav {
+    grid-template-columns: 1fr;
+  }
+  .survey .geo-nav button {
+    padding: 4px;
+    font-size: 14px;
+  }
+  .survey .geo-modes {
+    grid-template-columns: 0.74fr 1fr 1.1fr;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #screen.atlas .panel,
+  #screen .panel:has(> #map) {
+    padding: 10px 14px;
+  }
+  #screen.atlas .panel h2,
+  #screen .panel:has(> #map) h2 {
+    font-size: 24px;
+    margin-bottom: 6px;
+  }
+  #screen.atlas .panel .tag {
+    float: right;
+    margin-top: 5px;
+    font-size: 12px;
+  }
+  #screen.atlas .tag::before {
+    display: none;
+  }
+  .survey {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: 14px;
+  }
+  .survey .geo-controls,
+  .survey .chart,
+  .survey .geo-nav {
+    gap: 5px;
+  }
+  .survey .geo-list {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    gap: 5px;
+  }
+  .survey .geo-nav button {
+    padding: 4px;
+    font-size: 14px;
+    min-height: 37px;
+  }
+  .survey .geo-controls :is(input, select) {
+    height: 37px;
+    padding: 2px 5px;
+  }
+  .survey .chart #map {
+    width: min(52dvh, 100%);
+  }
+  #screen.atlas .panel #where {
+    font-size: 14px;
+  }
+  #screen.atlas .panel .tiny,
+  #screen.atlas .geo-foot {
+    font-size: 11px;
+    line-height: 1.25;
+  }
+  #screen.atlas .geo-foot {
+    margin-top: 8px;
+    padding-top: 6px;
+  }
+  #screen .panel:has(> #map) > button {
+    font-size: 17px;
+    margin-block: 3px;
+  }
+  #screen .panel:has(> #map) .tiny {
+    font-size: 11px;
+  }
+}
+
+/* Fight Night. Leave the canvas and its look controls unobstructed. */
+#fight-strip {
+  --player: #6aefcf;
+  --opponent: #ff795f;
+  --wing: clamp(56px, 5vw, 92px);
+  --strip: clamp(108px, 13vmin, 145px);
+  position: absolute;
+  inset: 0;
+  user-select: none;
+  pointer-events: none;
+  font:
+    18px/1 Label,
+    sans-serif;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+#hud:not(.fighting) #fight-strip,
+#hud:not(.fight-night) :is(#duel, #fight-banner),
+#hud.fight-night :is(#objective, #meter, #compass, #combo, #dashboard, #openmap) {
+  display: none;
+}
+#hud.fight-night #pause {
+  z-index: 1;
+  border-radius: 7px;
+}
+#hud.fight-night #plus {
+  position: absolute;
+  grid-area: auto;
+  top: calc(var(--top) + clamp(94px, 12vmin, 124px));
+  left: 50%;
+  transform: translateX(-50%);
+  background: #061625dc;
+  color: var(--amber);
+}
+#hud.fight-night #fight-strip::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(var(--top) + var(--strip) * 1.4);
+  background: linear-gradient(#020a16ed, #051225a6 50%, transparent);
+}
+#duel {
+  position: absolute;
+  top: var(--top);
+  left: calc(var(--left) + var(--wing));
+  right: calc(var(--right) + var(--wing));
+  display: grid;
+  grid-template-columns: 1fr clamp(86px, 8vw, 125px) 1fr;
+  align-items: start;
+  color: var(--pale);
+  text-shadow:
+    0 2px 5px #030c17,
+    0 0 3px #030c17;
+}
+#duel .corner {
+  min-width: 0;
+  --color: var(--player);
+  --shade: #22b6aa;
+}
+#duel .away-side {
+  --color: var(--opponent);
+  --shade: #eb4935;
+}
+#duel .nameplate {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 9px 5px;
+}
+#duel .away-side .nameplate {
+  flex-direction: row-reverse;
+}
+#duel .nameplate strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font:
+    clamp(22px, 3.6vmin, 36px)/1 Title,
+    Label,
+    sans-serif;
+  transform: skewX(-6deg);
+  letter-spacing: 0.025em;
+}
+#duel .nameplate span {
+  font-size: clamp(15px, 2.15vmin, 22px);
+  white-space: nowrap;
+  color: var(--color);
+}
+.fight-bar {
+  position: relative;
+  height: clamp(17px, 2.45vmin, 26px);
+  border: 3px solid #071320;
+  box-shadow:
+    0 0 0 1px #e0eef67a,
+    0 3px 6px #0004;
+  background: #293347;
+  transform: skewX(-15deg);
+  overflow: hidden;
+}
+.away-side .fight-bar {
+  transform: skewX(15deg) scaleX(-1);
+}
+.fight-bar i,
+.fight-bar b,
+.fight-bar::after {
+  position: absolute;
+  inset: 0;
+}
+.fight-bar i,
+.fight-bar b {
+  transform: scaleX(var(--full, 0));
+  transform-origin: left;
+}
+.fight-bar b {
+  background: linear-gradient(90deg, var(--shade), var(--color) 74%);
+  border-right: 3px solid #fff9de;
+  box-shadow:
+    inset 0 2px #ffffff63,
+    inset 0 -2px #0a193c35;
+}
+.fight-bar i {
+  background: var(--pale);
+  transition: transform 0.28s ease 0.2s;
+}
+.fight-bar::after {
+  content: '';
+  background: repeating-linear-gradient(90deg, #07152380 0 1px, transparent 1px 10%);
+}
+#duel .fight-power,
+#duel .tally {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-top: 9px;
+  color: #e6f1fd;
+  letter-spacing: 0.045em;
+  white-space: nowrap;
+  font-size: clamp(14px, 1.94vmin, 19px);
+}
+#duel .tally {
+  justify-content: end;
+  margin-right: 8px;
+  gap: 18px;
+}
+#duel .tally b {
+  margin-left: 3px;
+  color: var(--pale);
+  font-weight: normal;
+}
+#duel #duel-score {
+  color: var(--amber);
+}
+#charge-bar {
+  --shade: #dc812b;
+  --color: #ffdc72;
+  width: 53%;
+  height: clamp(10px, 1.4vmin, 14px);
+  border-width: 2px;
+}
+#charge-bar::after {
+  background-size: 250%;
+}
+#duel-hype {
+  color: var(--amber);
+}
+#hud.charged #charge-bar {
+  --shade: #ffd15d;
+  --color: #fff7bd;
+  box-shadow: 0 0 0 1px var(--amber);
+}
+#hud.charged #duel-hype {
+  color: #fff2b8;
+}
+.bout-clock {
+  display: grid;
+  justify-items: center;
+  background: #08182af5;
+  clip-path: polygon(1% 0, 99% 0, 82% 88%, 50% 100%, 18% 88%);
+  margin: 0 -5px;
+  padding: 7px 0 15px;
+  text-shadow: none;
+  border-top: 3px solid var(--amber);
+  z-index: 1;
+}
+#duel-round {
+  color: var(--amber);
+  font:
+    clamp(13px, 1.85vmin, 18px)/1 Label,
+    sans-serif;
+  letter-spacing: 0.07em;
+}
+#duel-clock {
+  font:
+    clamp(35px, 5.4vmin, 59px)/1.08 Title,
+    Label,
+    sans-serif;
+  letter-spacing: 0.02em;
+}
+#duel-clock.endless {
+  font-family: sans-serif;
+  font-weight: 800;
+}
+#duel-clock.timed {
+  color: #ff846c;
+}
+
+/* The two small ribbons only appear while a chain or counter window is live. */
+#fight-beat,
+#guard-cue {
+  position: absolute;
+  top: calc(var(--top) + var(--strip));
+  text-shadow: 0 2px 2px #071322;
+}
+#fight-beat {
+  --call: var(--amber);
+  left: var(--left);
+  min-width: 100px;
+  max-width: 33vw;
+  transform: rotate(-4deg);
+}
+#fight-chain {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0 0 5px 5px;
+  font:
+    italic clamp(21px, 3.2vmin, 32px)/0.92 Label,
+    sans-serif;
+  letter-spacing: 0.06em;
+  text-shadow:
+    3px 3px #081423,
+    0 0 5px #081423;
+}
+#hit-count {
+  font:
+    clamp(44px, 8vmin, 85px)/0.92 Title,
+    Label,
+    sans-serif;
+  color: var(--call);
+  transform-origin: left bottom;
+  animation: hit-even 0.2s ease-out;
+}
+#fight-beat.odd-hit #hit-count {
+  animation-name: hit-odd;
+}
+@keyframes hit-even {
+  from {
+    transform: scale(1.32);
+  }
+}
+@keyframes hit-odd {
+  from {
+    transform: scale(1.32);
+  }
+}
+#fight-beat.aerial {
+  --call: #c4ecff;
+}
+#fight-beat.parried {
+  --call: var(--player);
+}
+#fight-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 7px;
+  width: fit-content;
+  background: #0a172aeb;
+  color: var(--pale);
+  border-radius: 3px;
+  font-size: 15px;
+  margin-top: 5px;
+}
+#link-key {
+  background: var(--call);
+  color: #071829;
+  border-radius: 3px;
+  text-shadow: none;
+  padding: 3px 5px;
+}
+#move-call,
+#guard-cue > div {
+  background: #08182bf2;
+  padding: 7px 14px;
+  font:
+    clamp(16px, 2.4vmin, 26px)/1.08 Label,
+    sans-serif;
+  clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+}
+#move-call {
+  color: var(--call);
+  text-align: center;
+  text-wrap: balance;
+}
+#chain-track {
+  height: 4px;
+  background: #061321bd;
+  margin-right: 5px;
+  transform: skewX(-16deg);
+}
+#chain-track i,
+#guard-cue > i {
+  display: block;
+  height: 100%;
+  background: var(--call);
+  transform: scaleX(var(--full, 0));
+  transform-origin: left;
+}
+#guard-cue {
+  --call: #ff9d79;
+  right: var(--right);
+}
+#guard-cue.parry-now {
+  --call: var(--player);
+}
+#guard-cue.low-sweep {
+  --call: var(--amber);
+}
+#guard-cue > div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  gap: 5px;
+  color: var(--call);
+}
+#guard-cue > i {
+  height: 4px;
+  margin-right: 5px;
+  transform-origin: right;
+}
+#hud.fighting #hint {
+  max-width: min(96vw, 1100px);
+  gap: 7px clamp(8px, 1.5vw, 22px);
+}
+#hud.fighting #touchbuttons [data-hold='guard'] {
+  border-color: var(--mint);
+}
+#hud.fighting #touchbuttons [data-hold='heavy'] {
+  color: #ffd687;
+  border-color: var(--amber);
+}
+#hud.fighting #touchbuttons [data-hold='special'] {
+  color: #dbf5fc;
+}
+#hud.fighting.charged #touchbuttons [data-hold='special'],
+#hud.fighting.charged #hint [data-bind='special'] kbd {
+  background: var(--mint);
+  border-color: #dffff9;
+  color: #071829;
+}
+#hud.fighting #touchbuttons button.pressed {
+  color: #071829;
+}
+#hud.fighting.charged #touchbuttons [data-hold='special'].pressed {
+  background: var(--pale);
+}
+#hud.fighting.charged #hint [data-bind='special'] {
+  color: var(--mint);
+}
+#hud.fighting #hint [data-bind].held kbd {
+  background: var(--amber);
+  color: #071829;
+  transform: translateY(1px);
+}
+/* In a story fight the objective may run to two lines. Place both signals
+   after the measured header row, not at a fixed offset from the viewport. */
+#hud.fighting:not(.fight-night) #fight-strip {
+  display: contents;
+}
+#hud.fighting:not(.fight-night) :is(#fight-beat, #guard-cue) {
+  position: relative;
+  inset: auto;
+  grid-area: 2 / 1 / 3 / -1;
+  justify-self: start;
+}
+#hud.fighting:not(.fight-night) #guard-cue {
+  justify-self: end;
+}
+#hud.fighting.field.touch #fight-beat {
+  grid-row: 3 / 4;
+}
+#fight-banner {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  transform: translate(-50%, -50%) rotate(-4deg);
+  width: max-content;
+  max-width: 92vw;
+  text-align: center;
+  text-shadow:
+    0 4px #081522,
+    0 8px 24px #030d1beb;
+  animation: bout-title 0.26s cubic-bezier(0.23, 0.84, 0.32, 1.15);
+}
+@keyframes bout-title {
+  from {
+    transform: translate(-50%, -50%) rotate(-4deg) scale(0.82);
+    opacity: 0.3;
+  }
+}
+#banner-line {
+  display: block;
+  color: var(--pale);
+  font:
+    clamp(42px, 11vmin, 125px)/1 Title,
+    Label,
+    sans-serif;
+  letter-spacing: 0.02em;
+}
+#banner-scene {
+  display: inline-block;
+  padding: 6px 22px;
+  margin-bottom: 7px;
+  font-size: clamp(16px, 2.8vmin, 26px);
+  letter-spacing: 0.12em;
+  color: #071829;
+  background: var(--amber);
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  text-shadow: none;
+}
+@media (max-width: 780px), (max-height: 530px) {
+  #fight-strip {
+    --strip: 87px;
+  }
+  #duel {
+    grid-template-columns: 1fr 70px 1fr;
+  }
+  #duel .nameplate {
+    gap: 4px;
+    margin: 0 4px 4px;
+  }
+  #duel .nameplate strong {
+    font-size: 18px;
+  }
+  #duel .nameplate span {
+    font-size: 13px;
+  }
+  .fight-bar {
+    height: 14px;
+    border-width: 2px;
+  }
+  .bout-clock {
+    padding: 5px 0 11px;
+    margin-inline: -3px;
+    border-top-width: 2px;
+  }
+  #duel-round {
+    font-size: 11px;
+    letter-spacing: 0.04em;
+  }
+  #duel-clock {
+    font-size: 28px;
+  }
+  #duel .fight-power,
+  #duel .tally {
+    gap: 6px;
+    font-size: 12px;
+    margin-top: 6px;
+    margin-right: 0;
+  }
+  #charge-bar {
+    height: 8px;
+    border-width: 1px;
+  }
+  #hud.fight-night #plus {
+    top: calc(var(--top) + 66px);
+    padding: 6px 9px;
+  }
+  #move-call,
+  #guard-cue > div {
+    font-size: 14px;
+    padding: 6px 11px;
+    min-height: 0;
+  }
+  #fight-chain {
+    font-size: 17px;
+  }
+  #fight-link {
+    font-size: 12px;
+    gap: 4px;
+    padding: 3px 4px;
+  }
+  #link-key {
+    padding: 2px 3px;
+  }
+  #hit-count {
+    font-size: 35px;
+  }
+  #fight-beat {
+    min-width: 76px;
+  }
+  #hud.fighting #hint {
+    gap: 5px 9px;
+    padding: 6px 10px;
+  }
+}
+@media (max-width: 675px) {
+  #fight-strip {
+    --wing: 0px;
+  }
+  #duel {
+    grid-template-columns: 1fr 64px 1fr;
+  }
+  #hud.fight-night #pause {
+    position: absolute;
+    grid-area: auto;
+    top: calc(var(--top) + 66px);
+    right: var(--right);
+  }
+  #hud.fight-night #guard-cue {
+    top: calc(var(--top) + 122px);
+  }
+  #duel .nameplate span {
+    display: none;
+  }
+  #duel .tally > span:last-child {
+    display: none;
+  }
+  #duel .nameplate strong {
+    max-width: 100%;
+    font-size: min(4.4vw, 18px);
+  }
+  #duel .fight-power {
+    gap: 5px;
+    letter-spacing: 0.015em;
+  }
+}
+@media (max-width: 700px) {
+  #hud.fighting.field #fight-beat {
+    grid-row: 3 / 4;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #fight-strip {
+    --strip: 75px;
+  }
+  #hud.fighting #fight-beat {
+    max-width: 23vw;
+  }
+  #hud.fighting.field #fight-beat,
+  #hud.fighting.field.touch #fight-beat {
+    grid-row: 2 / 3;
+    margin-left: 112px;
+  }
+  #fight-banner {
+    top: 43%;
+  }
+}
+@media (max-width: 675px) and (orientation: landscape) {
+  #hud.fight-night #guard-cue {
+    top: calc(var(--top) + 72px);
+    right: calc(var(--right) + 54px);
+  }
+}
+@media (min-width: 701px) and (min-height: 541px) {
+  #hud.fighting.field #hint {
+    max-width: calc(100% - 2 * clamp(176px, 17vw, 248px));
+  }
+}

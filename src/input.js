@@ -145,7 +145,13 @@ export class Input {
         'right',
       ]
       const buttons = keys.map((_, i) => pressed(i))
-      buttons.push(axis(1) < -0.65, axis(1) > 0.65, axis(0) < -0.65, axis(0) > 0.65)
+      const vertical = Math.abs(axis(1)) >= Math.abs(axis(0))
+      buttons.push(
+        vertical && axis(1) < -0.65,
+        vertical && axis(1) > 0.65,
+        !vertical && axis(0) < -0.65,
+        !vertical && axis(0) > 0.65,
+      )
       keys.push('up', 'down', 'left', 'right')
       for (let i = 0; i < buttons.length; i++)
         if (buttons[i]) {

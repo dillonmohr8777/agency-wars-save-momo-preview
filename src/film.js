@@ -1,3 +1,4 @@
+import { combatModel } from './fighters.js'
 import * as T from '../vendor/three.js'
 import { clamp } from './city.js'
 import { lineAt } from './reels.js'
@@ -9,7 +10,7 @@ export class Film {
     this.harbor = harbor
     this.group = new T.Group()
     this.copies = Array.from({ length: 6 }, () => make(3))
-    this.crowne = make(9)
+    this.crowne = make(combatModel(5), 5)
     this.van = vehicle
     this.group.add(this.van, this.crowne.root, ...this.copies.map((c) => c.root))
     this.group.visible = false

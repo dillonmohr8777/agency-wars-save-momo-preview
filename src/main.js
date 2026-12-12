@@ -1,3 +1,34 @@
+import { beginFight, recordDefault, rivals, rings, fightTips } from './brawl.js'
+import { shot, clearShot } from './cinema.js'
+import { runnerPanel, runnerAction } from './runners.js'
+import { startFlight, mailScore } from './windways.js'
+import {
+  startFrequency,
+  fieldTick,
+  skillPoints,
+  hubs,
+  neighborhoods,
+  grant,
+  standing,
+  tune,
+  arrive,
+  chooseSide,
+  canSign,
+} from './frequency.js'
+import {
+  airMap,
+  conversation,
+  confirmSide,
+  report,
+  logPage,
+  transitPage,
+  tapePage,
+  tuningPage,
+} from './frequency-ui.js'
+import { marketPanel, marketAction, marketTarget, marketNames } from './market.js'
+import { startRelay } from './tuning.js'
+import { districtOf, dist } from './city.js'
+import { enterBelow } from './underground.js'
 import { fleet, models, finishes, paints } from './fleet.js'
 import { surveyBody, connectSurvey } from './atlas-ui.js'
 import { streetStop, nearestPlace } from './region.js'
@@ -106,6 +137,7 @@ const options = {
   still: matchMedia('(prefers-reduced-motion: reduce)').matches,
   small: innerWidth < 760,
   muted: false,
+  dayMenu: false,
 }
 try {
   Object.assign(options, JSON.parse(read(saveSlotPrefix + '.options')) || {})
@@ -169,7 +201,15 @@ const icons = {
 const icon = (n) =>
   '<svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="' + icons[n] + '"/></svg>'
 const btn = (cmd, body, cls = 'row', disabled = false) =>
-  '<button data-do="' + cmd + '" class="' + cls + '" ' + (disabled ? 'disabled' : '') + '>' + body + '</button>'
+  '<button data-do="' +
+  cmd +
+  '" class="' +
+  cls +
+  '" ' +
+  (disabled ? 'disabled' : '') +
+  '>' +
+  body +
+  '</button>'
 const primary = (cmd, label) => btn(cmd, label + icon('go'), 'start')
 const row = (cmd, label, suffix = '', disabled = false) =>
   btn(cmd, label + '<span>' + suffix + '</span>', 'row', disabled)
@@ -193,6 +233,9 @@ function select(n, focus = true) {
 }
 function render(id, content, cls = 'still', focus = 0) {
   sound.quiet()
+  if (id !== 'title') cover?.pause()
+  finishTrip?.()
+  clearShot(screen)
   if (mode === 'film' && id !== 'film') {
     film = null
     world?.film?.reset()
@@ -202,6 +245,7 @@ function render(id, content, cls = 'still', focus = 0) {
   edge = {}
   input.clear()
   screen.hidden = false
+  el('notice').textContent = ''
   screen.className = cls
   screen.innerHTML = content
   el('hud').hidden = true
@@ -226,25 +270,33 @@ function panel(id, tagline, title, content, cls = 'still', big = false, pos = 0)
 }
 const model = { index: 0, group: true, rotation: 0, active: false, pose: 'Idle', close: false, hover: 0 }
 let preview,
-  pendingPreview,
+  cover,
+  viewerLoad,
+  openingLoad,
   displayTime = 0,
   lastDisplay = 0,
   fromGame = false
-async function preparePreview() {
-  if (preview || pendingPreview) return
+async function preparePreview(crew = false) {
+  if (crew ? preview || viewerLoad : cover || openingLoad) return
+  if (crew) viewerLoad = true
+  else openingLoad = true
   try {
-    pendingPreview = true
     const { World } = await import('./world.js')
     if (!world) {
       world = new World(el('city'))
       world.size(options.small)
     }
-    preview = await world.showcase()
+    if (crew) preview = await world.showcase()
+    else {
+      const { Opening } = await import('./opening.js')
+      cover = new Opening()
+    }
   } catch (error) {
     console.warn(error.message)
-    if (mode === 'viewer') toast('Check your connection and WebGL support to view Dillon.', 5000)
+    if (mode === 'viewer') toast('Check your connection and WebGL support to view the crew.', 5000)
   } finally {
-    pendingPreview = false
+    if (crew) viewerLoad = false
+    else openingLoad = false
   }
 }
 const moves = ['Idle', 'Walk', 'Greet', 'Fight_Idle', 'Block', 'Punch', 'Present']
@@ -313,10 +365,11 @@ function viewer() {
   }
   surface.onlostpointercapture = () => (drag = null)
   surface.ondblclick = () => command('zoom')
-  preparePreview()
+  preparePreview(true)
 }
 function display(now) {
-  if (!preview || document.hidden || now - lastDisplay < (options.small ? 32 : 20)) return
+  const displayScene = mode === 'viewer' ? preview : cover
+  if (!displayScene || document.hidden || now - lastDisplay < (options.small ? 32 : 20)) return
   const dt = Math.min((now - lastDisplay) * 0.001, 0.11)
   lastDisplay = now
   displayTime += dt
@@ -327,10 +380,16 @@ function display(now) {
   }
   model.active = mode === 'viewer'
   try {
-    preview.frame(world.gl, options.still ? 0 : displayTime, options.still && !model.active ? 0 : dt, model)
+    displayScene.frame(
+      world.gl,
+      options.still ? 0 : displayTime,
+      options.still && !model.active ? 0 : dt,
+      model,
+    )
     screen.classList.add('lit')
   } catch (e) {
-    preview = null
+    if (mode === 'viewer') preview = null
+    else cover = null
     console.error(e)
   }
 }
@@ -375,7 +434,9 @@ function journal(i = actTime(Math.min(save.mission, 43))) {
     'The story so far',
     '<div class="tabs">' +
       acts
-        .map((title, index) => btn('act-' + index, 'Act ' + (index + 1), 'actbtn ' + (index === i ? 'on' : '')))
+        .map((title, index) =>
+          btn('act-' + index, 'Act ' + (index + 1), 'actbtn ' + (index === i ? 'on' : '')),
+        )
         .join('') +
       '</div>' +
       sub(acts[i] + '   /   ' + save.mission + ' of 44 complete') +
@@ -482,11 +543,37 @@ function rideMomo() {
 }
 
 const isEnd = () => save.mission === story.length
+const nightSky = () => !!(isEnd() || save.frequency?.ending || save.fights?.cleared === 63)
 function menu() {
+  expedition = false
+  exhibition = tour = null
+  sparReady = false
+  encounter = null
+  transferLine = ''
   workshop = null
   replaying = null
-  preparePreview()
+  if (
+    !location.hash ||
+    version ||
+    ![
+      '#garage',
+      '#drive',
+      '#philly',
+      '#trail',
+      '#crew',
+      '#dillon',
+      '#dillon-full',
+      '#mac',
+      '#sean',
+      '#world',
+      '#fight',
+      '#arena',
+    ].includes(location.hash)
+  )
+    preparePreview()
   model.active = false
+  model.night = nightSky() && !options.dayMenu
+  model.motion = !options.small && !options.still && options.scenes && !navigator.connection?.saveData
   drag = null
   ++version
   side = null
@@ -502,43 +589,78 @@ function menu() {
     : existing
       ? 'Ch. ' + fmt(save.mission + 1) + ' · ' + story[save.mission].name
       : ''
+  const homeIcon = (n) => {
+    const marks = {
+      story: 'M12 6C8 3 4 4 2 5v14c3-1 6-2 10 0 4-2 7-1 10 0V5c-3-1-6-2-10 1v13',
+      metro: 'M4 20V9h5v11m0-16h6v16m0-12h5v12M2 20h20M12 1v3',
+      roam: 'M3 20 9 4m12 16L15 4m-3 0v3m0 4v3m0 4v3',
+      drive: 'M3 16V9l3-5h12l3 5v7H3ZM6 16v3H3v-3m18 0v3h-3v-3M3 9h18M6 12h2m8 0h2',
+      cars: 'M2 20V8l10-5 10 5v12M6 20V10h12v10M6 14h12M6 18h12',
+      jobs: 'M3 21V3m0 1c7-5 11 5 18 0v11c-7 5-11-5-18 0',
+      journal: 'M5 3h14v18H5V3Zm4 0v18m3-13h4m-4 4h4',
+      viewer: 'M9 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 6 0 0 1 14 0M16 5a3 3 0 1 1 0 6m2 3c3 1 4 3 4 6',
+      broadcast:
+        'M8 8a6 6 0 0 0 0 8m8 0a6 6 0 0 0 0-8M5 5a10 10 0 0 0 0 14m14 0a10 10 0 0 0 0-14m-7 9a2 2 0 1 0 0-4 2 2 0 1 0 0 4v8',
+    }
+    return (
+      '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' +
+      marks[n] +
+      '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    )
+  }
+  const label = save.frequency ? 'Continue world' : 'Open world'
   render(
     'title',
-    '<div class="topflag">' +
-      icon('bolt') +
-      'Philadelphia &nbsp; / &nbsp; PA</div><div class="home"><div class="wordmark"><h1><b>AGENCY</b><b>WARS</b></h1><i class="flash"></i><div class="tape">SAVE MOMO</div></div><div class="main-menu">' +
-      primary('story', entry) +
-      '<div class="drive-row">' +
-      btn('drive', icon('car') + 'Drive', 'menurow') +
-      btn('cars', 'Garage', 'menurow') +
+    '<div class="mast"><div class="game-logo"><h1 aria-label="Agency Wars"><svg viewBox="0 0 410 250" aria-hidden="true"><defs><linearGradient id="sunlit" x1="0" y1="0" x2="0.14" y2="1"><stop stop-color="#ffde6e"/><stop offset="1" stop-color="#ff722d"/></linearGradient><g id="mark"><text x="0" y="112" font-size="127" textLength="410" lengthAdjust="spacingAndGlyphs">AGENCY</text><text x="0" y="245" font-size="149" textLength="410" lengthAdjust="spacingAndGlyphs">WARS</text></g></defs><use href="#mark" y="7" fill="#07162c" stroke="#07162c" stroke-width="14" stroke-linejoin="round"/><use href="#mark" fill="#fff5db"/><text fill="url(#sunlit)" x="0" y="245" font-size="149" textLength="410" lengthAdjust="spacingAndGlyphs">WARS</text></svg></h1><div class="save">Save Momo</div></div>' +
+      '<nav class="launches" aria-label="Play">' +
+      btn(
+        'adventure',
+        homeIcon('broadcast') + '<span>' + label + '<small>The Last Frequency</small></span>' + icon('go'),
+        'headline',
+      ) +
+      '<div class="head-to-head">' +
+      btn('story', homeIcon('story') + '<span>' + entry + '</span>', 'legacy') +
+      btn('fight', icon('bolt') + 'Fight Night', 'fight-now') +
       '</div>' +
+      '<div class="play-grid">' +
       [
-        ['metro', 'go', 'Explore Philly'],
-        ['roam', 'car', 'Free ride'],
-        ['jobs', 'flag', 'Side jobs'],
-        ['journal', 'bolt', 'Chapters'],
-        ['settings', 'settings', 'Options'],
+        ['drive', 'Drive'],
+        ['cars', 'Garage'],
+        ['metro', 'Explore Philly'],
+        ['roam', 'Free ride'],
+        ['jobs', 'Side jobs'],
+        ['journal', 'Chapters'],
       ]
-        .map(([cmd, i, name]) => btn(cmd, icon(i) + name, 'menurow'))
+        .map(([cmd, name]) => btn(cmd, homeIcon(cmd) + name, 'route'))
         .join('') +
-      '</div></div>' +
-      btn('workshop', '<img src="./assets/momo.svg" width="23" alt=""> Meet Momo', 'bot-pass') +
-      btn('viewer', '<i></i> View crew <kbd>V</kbd>', 'peek') +
-      '<button class="sound" data-do="mute" aria-label="' +
+      '</div></nav></div>' +
+      '<div class="tools">' +
+      btn('viewer', homeIcon('viewer') + 'Crew', 'cast-link') +
+      btn('settings', icon('settings') + 'Options', 'preferences') +
+      '<button class="volume" data-do="mute" aria-label="' +
       (options.muted ? 'Turn sound on' : 'Mute sound') +
       '">' +
       icon(options.muted ? 'mute' : 'sound') +
-      '</button><div class="bottomline"><span>' +
+      '</button></div>' +
+      btn(
+        'workshop',
+        '<img src="./assets/momo.svg" width="23" alt="">Meet Momo' + icon('go'),
+        'meet-link bot-pass',
+      ) +
+      '<div class="home-foot"><span>' +
       (input.touch
         ? 'Touch controls'
         : input.pad
           ? '<kbd>A</kbd> Select &nbsp; <kbd>B</kbd> Back'
-          : '<kbd>Enter</kbd> Select &nbsp; <kbd>↑ ↓</kbd> Move') +
-      '</span><span>' +
-      (chapter || 'Save slot ' + (slot + 1)) +
+          : '<kbd>↑</kbd> <kbd>↓</kbd> Move &nbsp; <kbd>Enter</kbd> Select') +
+      '</span><span>Slot ' +
+      fmt(slot + 1) +
       '</span></div>',
-    'title',
+    'premiere',
   )
+  screen.querySelector('.meet-link').onpointerenter = () => {
+    model.salute = true
+  }
   if (!storage) toast('Local saving is unavailable', 4000)
 }
 function backToMenu() {
@@ -563,7 +685,8 @@ function settings(pos = 0) {
         option('scenes', 'Story scenes', on(options.scenes)) +
         option('autoNext', 'Auto continue', on(options.autoNext)) +
         option('turnHelp', 'Turn assist', on(options.turnHelp)) +
-        option('station', 'Station', ['88.8 WMOM', 'Night train', 'Lo-fi pier'][options.station]),
+        option('station', 'Station', ['88.8 WMOM', 'Night train', 'Lo-fi pier'][options.station]) +
+        (nightSky() ? option('dayMenu', 'Menu skyline', options.dayMenu ? 'Sunset' : 'After dark') : ''),
     ) +
       '<p class="tiny">Lighter load gives you more time and softer hits from the next checkpoint.</p>' +
       row('help', 'Controls', 'Keyboard / pad / touch') +
@@ -781,13 +904,28 @@ function leaveCars(take) {
 }
 let swing = null
 el('city').addEventListener('pointerdown', (e) => {
-  if (mode !== 'play' || !state?.car) return
+  if (
+    mode !== 'play' ||
+    !(state?.car || state?.frequency || state?.metro || state?.underground || state?.ridge)
+  )
+    return
   el('city').setPointerCapture(e.pointerId)
-  swing = { state, id: e.pointerId, x: e.clientX, y: e.clientY, yaw: state.orbit || 0, pitch: state.polar || 0 }
+  swing = {
+    state,
+    id: e.pointerId,
+    x: e.clientX,
+    y: e.clientY,
+    yaw: state.car ? state.orbit || 0 : state.view,
+    pitch: state.polar || 0,
+  }
   state.dragView = true
 })
 el('city').addEventListener('pointermove', (e) => {
   if (!swing || swing.id !== e.pointerId || swing.state !== state || mode !== 'play') return
+  if (!state.car) {
+    state.view = swing.yaw - (e.clientX - swing.x) * 0.0075
+    return
+  }
   state.orbit = swing.yaw + (e.clientX - swing.x) * 0.011
   state.polar = Math.max(-1.09, Math.min(2.74, swing.pitch + (e.clientY - swing.y) * 0.012))
 })
@@ -845,12 +983,21 @@ function brief() {
     intro +
       sub('Stage ' + (step + 1) + ' of ' + job.steps.length + ' · ' + kind) +
       callout(beat.title, desc) +
-      primary('launch', replaying ? 'Replay chapter' : step || (side || save).mark ? 'Resume stage' : 'Play') +
+      primary(
+        'launch',
+        replaying ? 'Replay chapter' : step || (side || save).mark ? 'Resume stage' : 'Play',
+      ) +
       (replaying
         ? back('journal', 'Chapters')
         : row('garage', 'Crew & garage', founders[save.hero] + '   /   ' + currency(save.coins)) +
           back(side ? 'jobs' : 'title')),
-    'over act act' + job.act,
+    'over air-brief',
+  )
+  shot(
+    screen,
+    job.id === 1 && step === 0 ? 'cafe' : ['river', 'civic', 'wheel', 'midnight'][job.act] || 'bridge',
+    options,
+    true,
   )
 }
 function ending() {
@@ -874,10 +1021,466 @@ function ending() {
     'over act act3',
   )
 }
+// Gameplay continues to use the same storage, conflict guard, bindings and renderer.
+let tour = null,
+  exhibition = null,
+  sparReady = false
+function nightMenu(reset = false, pos = 4) {
+  if (mode === 'play' || mode === 'pause') flush()
+  if (mode === 'conflict') return
+  const id = ++version
+  replaying = side = state = null
+  expedition = false
+  roaming = false
+  sparReady = false
+  const history = save.fights || recordDefault()
+  if (reset || !tour) tour = { round: history.step + 1, hero: save.hero, mode: 'ladder', carry: null }
+  else {
+    tour.round = history.step + 1
+    tour.carry = null
+  }
+  const i = tour.hero,
+    head = rivals[tour.round - 1]
+  const players = founders
+    .map((name, n) => btn('player-' + n, name, 'actbtn ' + (i === n ? 'on' : '')))
+    .join('')
+  const strength = ['Builds Hype faster', 'Fast footwork', 'Heavy hits', 'Pulse and roll'][i]
+  panel(
+    'fightcard',
+    'Philadelphia   /   ' + rings[Math.floor((tour.round - 1) / 2)],
+    'Fight Night',
+    '<div class="tabs roster">' +
+      players +
+      '</div>' +
+      sub(founders[i] + '   /   ' + strength) +
+      primary(
+        'bout-ladder',
+        history.cleared === 63 ? 'Fight the champion' : 'Round ' + tour.round + ' · ' + head,
+      ) +
+      wide(
+        row('bout-survival', 'Survival', 'Best ' + history.survival) +
+          row('bout-practice', 'Practice', 'Free play'),
+      ) +
+      row('fightguide', 'Moves & combos', 'How to fight') +
+      (history.step ? row('fightlist', 'Choose a round', history.wins + ' wins') : '') +
+      '<p class="tiny">Record ' +
+      history.high.toLocaleString('en-US') +
+      ' pts   /   Best chain ' +
+      history.chain +
+      '</p>' +
+      back('title', 'Main menu'),
+    'over air-talk fightcard',
+    false,
+    pos,
+  )
+  stageFight(id, i)
+}
+async function stageFight(id, hero) {
+  try {
+    const { World } = await import('./world.js')
+    if (id !== version) return
+    if (!world) {
+      world = new World(el('city'))
+      world.size(options.small)
+    }
+    const bout = beginFight(start(fresh(), null, true), 'ladder', tour.round, hero)
+    bout.arena.preview = true
+    bout.arena.phase = 'fight'
+    bout.arena.count = 0
+    bout.foes = bout.foes.slice(0, 1)
+    bout.p.x = bout.origin.x - 0.76
+    bout.foes[0].x = bout.origin.x + 0.79
+    bout.foes[0].yaw = -1.04
+    bout.p.yaw = 1
+    await world.load(bout, () => id === version)
+    if (id !== version) return
+    exhibition = bout
+    sparReady = true
+  } catch (error) {
+    if (id === version) toast('Arena preview unavailable. Select a match to try again.')
+    console.warn(error.message)
+  }
+}
+function fightGuide() {
+  const c = input.pad
+    ? ['X', 'Y', 'RB', 'B', 'A', 'RT']
+    : input.touch
+      ? ['Light', 'Heavy', 'Block', 'Dodge', 'Jump', 'Momo']
+      : ['J', 'K', 'L', 'X', 'Space', 'F']
+  const [light, heavy, guard, slip, jump, team] = c
+  const sequence = (...keys) => keys.map((k) => '<kbd>' + k + '</kbd>').join(' ')
+  panel(
+    'fightguide',
+    'Fight Night   /   Training',
+    'Moves & combos',
+    '<p>Use the stick or movement keys to pick a rival. Time the next input as a hit lands. Hold light for an automatic string.</p>' +
+      line('Jab, cross, hook, kick', sequence(light, light, light, light)) +
+      line('Launch into an air kick', sequence(light, light, heavy, light)) +
+      line('Meteor drop', sequence(jump, heavy)) +
+      line('Rush', sequence(slip, light)) +
+      line('Perfect parry', sequence(guard) + ' just before impact') +
+      line('Counter after a parry', sequence(light)) +
+      line('Momo overdrive', sequence(team) + ' at 100%') +
+      tinyGuide() +
+      back('fightback', 'Back'),
+    'still air-book fight-guide',
+  )
+}
+function tinyGuide() {
+  return '<p class="tiny">Heavy breaks a guard. Jump the amber sweep or dodge through a rush. A perfect slip gives you a free counter. In Survival your health carries over with a small recovery between waves.</p>'
+}
+function boutList() {
+  panel(
+    'fightlist',
+    'Fight Night   /   Circuit',
+    'Choose a round',
+    rivals
+      .map((r, i) =>
+        row(
+          'round-' + (i + 1),
+          fmt(i + 1) + ' · ' + r,
+          save.fights?.cleared & (1 << i) ? 'Cleared' : rings[Math.floor(i / 2)],
+          i > (save.fights?.step || 0),
+        ),
+      )
+      .join('') + back('fighthome', 'Back'),
+    'still air-book',
+  )
+}
+function boutLaunch(type, round, carry = null) {
+  if (!tour || !['ladder', 'survival', 'practice'].includes(type)) return
+  if (type === 'ladder' && (!Number.isInteger(round) || round < 1 || round > 1 + (save.fights?.step || 0)))
+    return
+  Object.assign(tour, { mode: type, round, carry })
+  exhibition = null
+  sparReady = false
+  state = null
+  roaming = 'arena'
+  side = replaying = null
+  return launch()
+}
+function boutPause() {
+  const a = state.arena
+  panel(
+    'pause',
+    'Fight Night   /   ' + a.title,
+    'Time out',
+    sub(a.rival) +
+      primary('resume', 'Resume fight') +
+      row('fightguide', 'Moves & combos', 'How to fight') +
+      row('rematch', 'Restart round') +
+      row('settings', 'Options', 'Controls') +
+      row('fighthome', 'Choose fighter') +
+      back('title', 'Main menu'),
+    'over air-book',
+  )
+}
+function boutResult(s) {
+  const a = s.arena,
+    survive = a.mode === 'survival'
+  const victory = a.won && a.round === 6 && !survive
+  const rank = victory ? 'Champion' : a.won ? 'Victory' : a.timeOut ? 'Time up' : 'Knockout'
+  panel(
+    'boutresult',
+    a.title + '   /   ' + (survive ? 'Wave ' : 'Round ') + a.round,
+    rank,
+    sub(a.score.toLocaleString('en-US') + ' points' + (a.payout ? '   /   +$' + a.payout : '')) +
+      line('Best chain', a.chain) +
+      line('Air hits', a.air) +
+      line('Perfect parries', a.parries) +
+      (a.won
+        ? '<p>' +
+          (victory
+            ? 'Six rounds down. All three arenas are yours.'
+            : survive
+              ? 'Catch your breath. The next wave is on the way.'
+              : fightTips[a.round]) +
+          '</p>'
+        : '<p>' + fightTips[(a.round - 1) % fightTips.length] + '</p>') +
+      (a.won && !victory
+        ? primary('continuefight', survive ? 'Next wave' : 'Next round')
+        : primary(victory ? 'bout-survival' : 'rematch', victory ? 'Enter survival' : 'Rematch')) +
+      row('fighthome', 'Fight Night', 'Choose fighter') +
+      back('title', 'Main menu'),
+    'over air-book',
+  )
+  if (victory) shot(screen, 'champion', options)
+}
+
+let encounter = null,
+  belowDoor = 0,
+  expedition = false,
+  transferLine = ''
+function airPanel(...parts) {
+  panel('air', ...parts)
+}
+function showBook() {
+  airPanel(...logPage(state))
+}
+function showTrade(tab = 'jobs') {
+  const d = encounter.d
+  airPanel(
+    neighborhoods[d] + '  /  Market & workshop',
+    marketNames[d],
+    marketPanel(save, d, tab) + back('air-leave', 'Back to street'),
+    'still air-book air-market',
+  )
+}
+function tunePanel(hint = false) {
+  const spec = tuningPage(state, encounter, hint)
+  spec[2] += back('air-leave', 'Back to street')
+  airPanel(...spec)
+}
+function showEncounter() {
+  const s = state,
+    q = s.encounter
+  encounter = q
+  s.encounter = null
+  s.inspect = q
+  s.inspectTime = 0
+  const d = q.d,
+    f = save.frequency
+  if (q.kind === 'runner') {
+    sound.fx('talk')
+    airPanel(...runnerPanel(s, q))
+  } else if (q.kind === 'shop') {
+    f.met[d] = true
+    sound.fx('talk')
+    airPanel(...conversation(s, q))
+  } else if (q.kind === 'relay') tunePanel()
+  else {
+    if (!f.tapes[d]) {
+      f.tapes[d] = true
+      grant(s, 50)
+      standing(f, 1, 5)
+      save.coins += 40
+      sound.fx('chapter')
+    }
+    s.track = 'story'
+    airPanel(...tapePage(s, d))
+  }
+  flush()
+}
+function districtAction(id) {
+  const s = state,
+    f = save.frequency
+  if (!s?.frequency || !f) return
+  const [command, val] = id.split('-')
+  const i = Number(val),
+    q = encounter,
+    battle = s.roamMode === 'fight'
+  const d = q?.d
+  const finish = () => {
+    fieldTick(s, 0)
+    flush()
+    if (mode !== 'conflict') resume()
+  }
+  if (command === 'post' && q?.kind === 'relay') {
+    return airPanel(
+      'Air mail  /  ' + neighborhoods[d],
+      'Ride the wind',
+      '<p>Hold jump and move forward. Fly through each ring to refill Momo’s battery. Carry all three letters to the red postbox.</p>' +
+        sub('Best · ' + mailScore(save, d)) +
+        primary('air-fly', 'Fly the route') +
+        row('air-practice', 'Practice', 'No clock') +
+        back('air-leave', 'Back to street'),
+      'over air-talk',
+    )
+  }
+  if ((command === 'fly' || command === 'practice') && q?.kind === 'relay') {
+    if (s.errand) return toast('Finish the courier job first.')
+    const msg = startFlight(s, d, command === 'fly')
+    if (s.mail) finish()
+    plus(msg)
+    return
+  }
+  if (command === 'quitmail' && s.mail) {
+    s.mail = null
+    s.track = 'story'
+    s.p.lift = 100
+    s.roamTimer = 2
+    return finish()
+  }
+  if (command === 'relay' && hubs[i]) {
+    s.track = 'custom'
+    s.customPin = hubs[i].relay
+    return finish()
+  }
+  if (command === 'log') return showBook()
+  if (command === 'ending' && f.ending) return showOutcome(4)
+  if (command === 'leave') return finish()
+  if (command === 'station' && !battle && !s.errand && !s.mail)
+    return airPanel(...transitPage(s, Number.isInteger(i) ? i : d))
+  if (command === 'market' && q?.kind === 'shop')
+    return showTrade(d === 2 && save.frequency.act === 2 && save.frequency.power[d] ? 'craft' : 'jobs')
+  if (command === 'talk' && q?.kind === 'shop') return airPanel(...conversation(s, q))
+  if (command === 'offer' && q?.kind === 'shop' && canSign(save, d) && [0, 1, 2].includes(i))
+    return airPanel(...confirmSide(s, q, i))
+  if (command === 'sign' && q?.kind === 'shop' && chooseSide(s, d, i)) {
+    events(s)
+    flush()
+    if (mode !== 'conflict') showOutcome(d)
+    return
+  }
+  if (q?.kind === 'relay' && ['rotate', 'hint', 'reset'].includes(command) && !f.power[d]) {
+    if (command === 'reset') f.dials[d] = startRelay(d)
+    if (command === 'rotate' && [0, 1, 2].includes(i)) {
+      if (tune(s, d, i)) s.track = 'story'
+      events(s)
+    }
+    tunePanel(command === 'hint')
+    if (input.pad && !f.power[d] && command === 'rotate') select(i)
+    flush()
+    return
+  }
+  if (command === 'ride' && !battle && hubs[i] && (f.found[i] || i === f.act)) {
+    arrive(s, i)
+    s.track = marketTarget(save) === i ? 'cargo' : 'story'
+    sound.fx('gate')
+    plus(neighborhoods[i] + ' · ' + marketNames[i])
+    finish()
+    return
+  }
+  if (command === 'below' && hubs[i] && !battle) {
+    belowDoor = i
+    return changeZone('below')
+  }
+  if ((command === 'trail' || command === 'metro') && !battle) return changeZone(command)
+  if (command === 'skill' && [0, 1, 2].includes(i) && skillPoints(f) > 0 && f.skills[i] < 3) {
+    f.skills[i]++
+    sound.fx('craft')
+    flush()
+    if (mode !== 'conflict') showBook()
+    return
+  }
+  if (command === 'pin' && hubs[i]) {
+    s.track = 'custom'
+    s.customPin = s.residents[i]
+    finish()
+    return
+  }
+  if (command === 'turf' && !battle && s.eventsAt.length) {
+    s.track = 'custom'
+    s.customPin = [...s.eventsAt].sort((a, b) => dist(a, s.p) - dist(b, s.p))[0]
+    finish()
+    return
+  }
+  if (['tape', 'story', 'cargo'].includes(command)) {
+    s.track = command
+    finish()
+  }
+}
+function tradeAction(cmd) {
+  if (mode !== 'air' || !state?.frequency || encounter?.kind !== 'shop') return
+  const m = save.frequency.market,
+    d = encounter.d
+  const total = () => Object.values(m.mods).reduce((a, b) => a + b, 0)
+  const owned = m.owned[d],
+    runs = m.runs,
+    ranks = total()
+  const response = marketAction(save, d, cmd)
+  if (m.runs > runs || m.owned[d] > owned || total() > ranks) {
+    grant(state, m.runs > runs ? 65 : m.owned[d] > owned ? 80 : 45)
+    sound.fx('craft')
+  }
+  state.track = m.freight ? 'cargo' : 'story'
+  flush()
+  if (mode === 'conflict') return
+  showTrade(response.tab)
+  if (response.message) toast(response.message)
+}
+function showOutcome(d) {
+  airPanel(...report(state, d))
+  if (d === 4) shot(screen, save.frequency.ending, options)
+  else shot(screen, ['civic', 'bridge', 'wheel', 'midnight'][d], options)
+}
+function changeZone(zone) {
+  flush()
+  if (mode === 'conflict') return
+  state = null
+  encounter = null
+  side = null
+  replaying = null
+  expedition = true
+  roaming = zone
+  launch()
+}
+function backFromTrip() {
+  if (!save.frequency) return menu()
+  const f = save.frequency,
+    metro = !!state?.metro
+  const idx = metro ? 1 : 0
+  if (state?.underground) {
+    transferLine = state.underground.receipt || 'Back above ground'
+  } else if (!f.claims[idx] && (metro ? save.visits.length : save.lookouts.length)) {
+    f.claims[idx] = true
+    f.market.stock = f.market.stock.map((n) => Math.min(999999, n + 2))
+    grant(state, 75)
+    transferLine = 'Signal received · +75 XP and +2 of each material'
+  }
+  changeZone('adventure')
+}
+function undergroundPause() {
+  return panel(
+    'pause',
+    'Radio Underground',
+    state.job.name,
+    '<p>Follow the amber signals. Use the plates in order. Pulse to push a battery, stun sentries and reveal hidden reels. Hold jump to hover.</p>' +
+      tinyHelp() +
+      primary('resume', 'Resume') +
+      row('returnworld', 'Back to the city', 'Leave tunnels') +
+      row('settings', 'Options', 'Controls') +
+      back('title', 'Title screen'),
+    'still air-book',
+  )
+}
+function tinyHelp() {
+  return (
+    '<p class="tiny">' +
+    (input.pad
+      ? 'LB · Use  /  X · Pulse  /  A · Hover'
+      : input.touch
+        ? 'Use the stick, pulse and jump controls.'
+        : 'E · Use  /  J · Pulse  /  R · Checkpoint') +
+    '</p>'
+  )
+}
+function districtPause() {
+  return panel(
+    'pause',
+    neighborhoods[districtOf(state.p)] + '  /  The Last Frequency',
+    'Paused',
+    sub(state.field.task) +
+      '<p class="tiny">Meet shopkeepers, restore radio relays and decide who controls the air.</p>' +
+      primary('resume', 'Resume') +
+      (state.errand ? row('runner-cancel', 'End courier job', 'No payout') : '') +
+      (state.mail ? row('air-quitmail', 'End air route', 'Keep exploring') : '') +
+      row('air-log', 'City log & skills', skillPoints(save.frequency) + ' points') +
+      wide(
+        row('map', 'Map & transit', 'M') +
+          row('garage', 'Crew & garage', currency(save.coins)) +
+          row('viewer', 'View crew', 'V') +
+          row('settings', 'Options', 'Controls'),
+      ) +
+      '<p class="tiny">' +
+      (input.pad
+        ? 'LB · Interact   /   Y · Switch to Momo'
+        : input.touch
+          ? 'Tap the action near a shop or relay. Switch to Momo to soar.'
+          : 'E · Interact or drive   /   G · Switch to Momo   /   M · Map') +
+      '<br>Hold jump as Momo to fly. Pulse to scan the street.</p>' +
+      back('title', 'Title screen'),
+    'over air-book',
+  )
+}
+
 function pause() {
   if (!state || state.result) return
   flush()
   if (mode === 'conflict') return
+  if (state.arena) return boutPause()
+  if (state.underground) return undergroundPause()
+  if (state.frequency) return districtPause()
   panel(
     'pause',
     jobID(state.job) + '   /   ' + state.job.name,
@@ -893,6 +1496,7 @@ function pause() {
             : modes[state.k][1]) +
       '</p>' +
       primary('resume', 'Resume') +
+      (expedition ? row('returnworld', 'Return to the city', 'The Last Frequency') : '') +
       (state.car && !replaying && state.k !== 'L' ? row('cars', 'Change car', models[save.model]) : '') +
       (state.roam === true && isEnd() && !state.car
         ? row('momo', state.hero === 3 ? 'Tag a founder' : 'Play as Momo', 'Free ride')
@@ -956,7 +1560,27 @@ async function travelHere() {
   }
 }
 function showMap() {
+  if (state?.arena) return pause()
   if (!state || isPuzzle(state.k)) return
+  if (state.underground) return pause()
+  if (state.frequency) {
+    airPanel(...airMap(state))
+    drawMap(el('map').getContext('2d'), state, 330, 330, 646, true)
+    el('map').onclick = (e) => {
+      if (!checkVersion()) return
+      const b = e.currentTarget.getBoundingClientRect()
+      cityPin(
+        state,
+        (((e.clientX - b.x) * 660) / b.width - 7) / 646,
+        (((e.clientY - b.y) * 660) / b.height - 7) / 646,
+      )
+      state.track = 'custom'
+      state.customPin = state.pin
+      fieldTick(state, 0)
+      resume()
+    }
+    return
+  }
   if (state.metro || state.ridge) {
     flush()
     if (mode === 'conflict') return
@@ -1088,6 +1712,13 @@ function onSize() {
     world.draw(state, 0, options)
 }
 function resume() {
+  clearShot(screen)
+  if (state?.frequency) {
+    state.inspect = null
+    state.encounter = null
+    state.nextField = 0
+    fieldTick(state, 0)
+  }
   model.active = false
   drag = null
   mode = 'play'
@@ -1100,18 +1731,53 @@ function resume() {
   else world.draw(state, 0, options)
   hud(state, world, input)
 }
+let finishTrip = null
+function beginTrip() {
+  const video = shot(screen, 'bridge', options)
+  if (!video) return
+  const panel = screen.querySelector('.panel')
+  panel.querySelector('p').textContent =
+    'Crownline is erasing the shop names in Brickside. Help Momo put five neighborhood stations back on the air.'
+  panel.insertAdjacentHTML('beforeend', btn('skiparrival', 'Skip intro', 'back'))
+  return new Promise((resolve) => {
+    const fallback = setTimeout(() => finish(), 9500)
+    const finish = () => {
+      clearTimeout(fallback)
+      if (finishTrip === finish) finishTrip = null
+      panel.querySelector('[data-do="skiparrival"]')?.remove()
+      resolve()
+    }
+    finishTrip = finish
+    video.addEventListener('ended', finish, { once: true })
+    video.addEventListener('error', finish, { once: true })
+    video.play().catch(finish)
+  })
+}
 async function launch() {
   const id = ++version
+  const openingTrip =
+    roaming === 'adventure' && !save.frequency && mode === 'title' && location.hash !== '#world'
   panel(
     'loading',
     'Agency Wars',
-    'Rolling out',
+    openingTrip ? 'The Last Frequency' : 'Rolling out',
     '<p>Entering ' +
-      (roaming === 'trail' ? 'Skyline Trail' : roaming ? 'Philadelphia' : context(inPlay(), side).job.name) +
-      '…</p>' +
+      (roaming === 'arena'
+        ? 'Fight Night'
+        : roaming === 'adventure'
+          ? 'The Last Frequency'
+          : roaming === 'below'
+            ? 'Radio Underground'
+            : roaming === 'trail'
+              ? 'Skyline Trail'
+              : roaming
+                ? 'Philadelphia'
+                : context(inPlay(), side).job.name) +
+      '…</p><progress aria-label="Loading game" id="loading-progress"></progress>' +
       back('title', 'Cancel'),
-    'over',
+    'over rolling',
   )
+  const arrival = openingTrip ? beginTrip() : null
   el('activity').hidden = true
   el('activity').innerHTML = ''
   el('overlay').getContext('2d').clearRect(0, 0, innerWidth, innerHeight)
@@ -1119,7 +1785,14 @@ async function launch() {
   el('plus').textContent = ''
   el('radio').hidden = true
   try {
-    const s = start(inPlay(), side, roaming)
+    const adventure = roaming === 'adventure',
+      below = roaming === 'below'
+    // Cancel, connection failures and tab conflicts cannot consume an empty slot.
+    const provisional = adventure || below || roaming === 'arena'
+    const s = start(provisional ? structuredClone(save) : inPlay(), side, adventure || below || roaming)
+    if (roaming === 'arena') beginFight(s, tour.mode, tour.round, tour.hero, tour.carry)
+    if (adventure) startFrequency(s)
+    if (below) enterBelow(s, belowDoor)
     s.routeAssist = options.turnHelp
     if (!isPuzzle(s.k)) {
       const { World } = await import('./world.js')
@@ -1129,21 +1802,55 @@ async function launch() {
         world = new World(el('city'))
         world.size(options.small)
       }
-      await world.load(s, () => id === version)
+      await world.load(
+        s,
+        () => id === version,
+        (count, total) => {
+          const loader = el('loading-progress')
+          if (loader) {
+            loader.max = total
+            loader.value = count
+          }
+        },
+      )
     }
     if (id !== version) return
+    if (arrival) await arrival
+    if (id !== version || !checkVersion()) return
+    if (provisional) save = s.save
     state = s
     resume()
     flush()
-    if (s.startDriving) plus(input.touch ? 'Hold Gas · Drag to look' : 'W · Accelerate   /   Drag to look')
+    if (s.arena) return
+    if (s.frequency) {
+      plus(
+        transferLine ||
+          (input.touch
+            ? 'Walk to the gold signal'
+            : input.pad
+              ? 'Move to the signal · LB to interact'
+              : 'WASD · Move    E · Interact    M · Map'),
+      )
+      transferLine = ''
+    } else if (s.underground) plus('Follow the signal · Pulse to scan')
+    else if (s.startDriving)
+      plus(input.touch ? 'Hold Gas · Drag to look' : 'W · Accelerate   /   Drag to look')
     else if (s.metro) plus(input.touch ? 'Tap map to travel' : 'M · Travel and circuits   /   G · Land')
-    else if (s.ridge && s.roam) plus('Find all 12 signals · Hold jump to glide')
+    else if (s.ridge && s.roam)
+      plus(
+        s.save.lookouts.length === 12
+          ? 'All signals found · Hold jump to glide'
+          : 'Find all 12 signals · Hold jump to glide',
+      )
     else if (s.roam) plus('Find a car · Red zones start fights')
     if (s.walls) plus(s.k === 'U' ? 'Pulse near the gold bot' : 'Follow the gold dot')
     if (s.k === 'E') plus('Boost past the gray cars')
     if (s.assisted && !s.roam) toast('Lighter load')
     if (s.step === 0 && !side && !roaming && s.k !== 'J' && s.k !== 'P')
-      broadcast(s.job.contact, radio[s.job.id - 1])
+      broadcast(
+        s.job.contact,
+        s.ridge ? 'Follow the ridge. Momo’s antenna is glowing just past the path.' : radio[s.job.id - 1],
+      )
   } catch (error) {
     console.error(error)
     if (id === version)
@@ -1157,13 +1864,88 @@ async function launch() {
       )
   }
 }
+let actorRequest = 0
+async function chooseFounder(i, from) {
+  if (!Number.isInteger(i) || i < 0 || i > 2) return
+  const ticket = ++actorRequest
+  const at = version,
+    original = mode,
+    s = state,
+    local = inPlay()
+  const showing = from === 'viewer' && fromGame
+  if (s && world && (from === 'garage' || showing || from === 'shortcut')) {
+    try {
+      await world.prepareActor(i)
+    } catch {
+      if (ticket === actorRequest && mode === original && at === version)
+        toast('That crew member did not load. Try again.')
+      return
+    }
+  }
+  if (
+    ticket !== actorRequest ||
+    at !== version ||
+    mode !== original ||
+    s !== state ||
+    local !== inPlay() ||
+    !checkVersion()
+  )
+    return
+  if (from === 'shortcut' && (s.hero === 3 || s.arena || s.underground)) return
+  if (from === 'viewer' && model.index !== i) return
+  local.hero = i
+  if (s && s.hero !== 3 && (from !== 'viewer' || showing)) s.hero = i
+  flush()
+  if (mode === 'conflict') return
+  if (from === 'shortcut') return plus(founders[i])
+  if (from === 'garage') return garage(i)
+  return showing ? resume() : menu()
+}
 function command(id) {
-  sound.wake()
+  if (navigator.userActivation?.hasBeenActive !== false) sound.wake()
   sound.fx('select')
   const [action, value] = id.split('-'),
     n = Number(value)
+  if (action === 'skiparrival') return finishTrip?.()
   if (action === 'adopt') return adopt()
   if (action !== 'export' && !checkVersion()) return
+  if (action === 'fight') return nightMenu(true)
+  if (action === 'player' && mode === 'fightcard' && founders[n]) {
+    tour.hero = n
+    return nightMenu(false, n)
+  }
+  if (action === 'fighthome') return nightMenu()
+  if (action === 'fightlist') return boutList()
+  if (action === 'fightguide') return fightGuide()
+  if (action === 'fightback') return state?.arena ? pause() : nightMenu()
+  if (action === 'round') return boutLaunch('ladder', n)
+  if (action === 'bout') return boutLaunch(value, value === 'ladder' ? tour.round : 1)
+  if (action === 'rematch' && state?.arena) return boutLaunch(tour.mode, tour.round, tour.carry)
+  if (action === 'continuefight' && state?.arena?.won) {
+    const carry = {
+      score: state.arena.score,
+      health:
+        tour.mode === 'survival'
+          ? Math.min(110 + save.parts[0] * 14, Math.ceil(state.p.health + 28))
+          : undefined,
+      hype: Math.min(100, state.p.hype + 18),
+    }
+    return boutLaunch(tour.mode, tour.round + 1, carry)
+  }
+  if (action === 'returnworld' && expedition) return backFromTrip()
+  if (action === 'runner' && state?.frequency) {
+    const q = state.errand && value === 'cancel' ? state.runners[state.errand.d] : encounter
+    if (q?.kind !== 'runner') return
+    const message = runnerAction(state, q, id.slice(7))
+    flush()
+    if (mode !== 'conflict') {
+      resume()
+      if (message) plus(message)
+    }
+    return
+  }
+  if (action === 'air') return districtAction(id.slice(4))
+  if (action === 'trade') return tradeAction(id.slice(6))
   if (action === 'title') {
     flush()
     menu()
@@ -1275,13 +2057,7 @@ function command(id) {
     model.rotation = 0
     return viewer()
   }
-  if (action === 'usehero' && (!fromGame || state.hero !== 3)) {
-    inPlay().hero = model.index
-    if (fromGame && state.hero !== 3) state.hero = model.index
-    flush()
-    if (mode === 'conflict') return
-    return fromGame ? resume() : menu()
-  }
+  if (action === 'usehero' && (!fromGame || state.hero !== 3)) return chooseFounder(model.index, 'viewer')
   if (action === 'zoom') {
     model.close = !model.close
     return viewer()
@@ -1291,6 +2067,7 @@ function command(id) {
       moves[(moves.indexOf(model.pose) + (action === 'previous' ? -1 : 1) + moves.length) % moves.length]
     return viewer()
   }
+  if (action === 'adventure') return changeZone('adventure')
   if (action === 'story') {
     roaming = false
     side = null
@@ -1348,12 +2125,7 @@ function command(id) {
     flush()
     garage(point)
   }
-  if (action === 'hero') {
-    save.hero = n
-    if (state && state.hero !== 3) state.hero = n
-    flush()
-    garage(n)
-  }
+  if (action === 'hero') return chooseFounder(n, 'garage')
   if (action === 'buy') {
     if (buy(save, n)) {
       toast(perks[n][0] + ' upgraded')
@@ -1371,6 +2143,7 @@ function command(id) {
       'mute',
       'lighter',
       'autoNext',
+      'dayMenu',
       'turnHelp',
       'station',
       'scenes',
@@ -1393,6 +2166,7 @@ function command(id) {
 }
 function onPress(v, lane, pad = false) {
   sound.wake()
+  if (mode === 'loading' && finishTrip && ['confirm', 'jump'].includes(v)) return finishTrip()
   if (mode === 'showroom') {
     if (v === 'left' || v === 'right') return command(v === 'left' ? 'vehicleprev' : 'vehiclenext')
     if (v === 'action' || v === 'up' || v === 'down')
@@ -1410,6 +2184,7 @@ function onPress(v, lane, pad = false) {
     return
   }
   if (mode === 'results' && auto && ['left', 'right', 'up', 'down'].includes(v)) command('wait')
+  if (v === 'crew' && (state?.arena || state?.underground || state?.mail || state?.errand)) return
   if (v === 'crew' && (mode === 'title' || mode === 'play' || mode === 'pause')) return viewer()
   if (mode === 'viewer') {
     if (v === 'pause' || v === 'dodge' || v === 'view' || v === 'crew')
@@ -1427,16 +2202,22 @@ function onPress(v, lane, pad = false) {
   }
   if (mode !== 'play') {
     if (v === 'pause' || (pad && v === 'dodge')) {
+      if (mode === 'fightguide') return state?.arena ? pause() : nightMenu()
+      if (mode === 'fightlist' || mode === 'boutresult') return nightMenu()
       if (mode === 'conflict') return adopt()
-      if (mode === 'pause' || mode === 'map') resume()
+      if (mode === 'pause' || mode === 'map' || mode === 'air') resume()
       else if (mode === 'settings' || mode === 'garage') backToMenu()
       else if (mode === 'slots' || mode === 'help') settings()
       else if (mode !== 'title') menu()
       return
     }
-    if (v === 'map' && mode === 'map') {
+    if (v === 'map' && (mode === 'map' || mode === 'air')) {
       resume()
       return
+    }
+    if (mode === 'air' && screen.classList.contains('tuning') && ['one', 'two', 'three'].includes(v)) {
+      const i = ['one', 'two', 'three'].indexOf(v)
+      return screen.querySelector('[data-do="air-rotate-' + i + '"]')?.click()
     }
     if (['down', 'right', 'up', 'left'].includes(v)) {
       select(point + (v === 'down' || v === 'right' ? 1 : -1))
@@ -1459,6 +2240,7 @@ function onPress(v, lane, pad = false) {
     return
   }
   const s = state
+  if (s.arena && s.arena.phase === 'outro') return
   if (s.k === 'J') {
     if (lane !== undefined) edge.lane = lane
     return
@@ -1471,11 +2253,12 @@ function onPress(v, lane, pad = false) {
       q.cursor = (q.cursor + { up: -q.n, down: q.n, left: -1, right: 1 }[v] + q.n * q.n) % (q.n * q.n)
     return
   }
-  if (pad && s.metro && v === 'heavy') edge.lift = true
+  if (pad && (s.metro || (s.frequency && s.roamMode !== 'fight')) && v === 'heavy') edge.lift = true
   if (v === 'view') edge.reset = true
   if (v === 'guard') edge.block = true
-  if (['one', 'two', 'three'].includes(v) && state.hero !== 3) {
-    state.hero = inPlay().hero = ['one', 'two', 'three'].indexOf(v)
+  if (['one', 'two', 'three'].includes(v) && state.hero !== 3 && !state.arena && !isPuzzle(state.k)) {
+    const i = ['one', 'two', 'three'].indexOf(v)
+    chooseFounder(i, 'shortcut')
   }
   edge[v] = true
 }
@@ -1499,9 +2282,12 @@ function events(s) {
     s.checkpoint = null
     flush()
   }
+  const contact = s.events.some((e) => e.type === 'impact')
   for (const e of s.events) {
-    sound.fx(e.type, e.text)
+    if (e.type === 'impact' || e.type === 'windup') sound.combat(e)
+    else if (!contact || !['hurt', 'block'].includes(e.type)) sound.fx(e.type, e.text)
     if (!isPuzzle(s.k)) world.effect(e)
+    if (e.text && ['momo', 'pickup', 'zap'].includes(e.type)) plus(e.text)
     if (
       e.text &&
       ['wave', 'gate', 'super', 'block', 'hurt'].includes(e.type) &&
@@ -1515,18 +2301,40 @@ function events(s) {
 function loop(now) {
   const held = input.read(state?.car)
   if (input.pad !== wasPad) {
+    const disconnected = wasPad && !input.pad && !navigator.getGamepads?.().some(Boolean)
     wasPad = input.pad
-    if (mode === 'title') menu()
+    if (mode === 'play' && disconnected) pause()
+    if (mode === 'title') {
+      const former = point
+      menu()
+      select(former, input.pad)
+    } else if (mode === 'fightguide') fightGuide()
+  }
+  if (mode === 'fightcard' && sparReady && exhibition && !document.hidden) {
+    const delta = options.still ? 0 : Math.min(0.07, (now - prev) * 0.001)
+    exhibition.t += delta
+    world.draw(exhibition, delta, options)
   }
   if (mode === 'showroom' && workshop) {
     const dt = Math.min(0.08, (now - prev) * 0.001)
     if (!options.still && !workshop.grab) workshop.rotation += dt * 0.158
-    world.studio.draw(world.gl, workshop.choice, workshop.paint, workshop.rotation, dt)
+    world.studio.draw(world.gl, workshop.choice, workshop.paint, workshop.rotation, dt, options.small)
   }
   if (mode === 'film') filmFrame(Math.min(0.24, (now - prev) / 1000))
   if (mode === 'results') intermission(Math.max(0, Math.min(0.2, (now - prev) / 1000)))
   if (mode === 'viewer' && input.pad) model.rotation += held.x * 0.034
   if (mode === 'viewer' || mode === 'title') display(now)
+  if (
+    mode === 'air' &&
+    state?.inspect &&
+    screen.classList.contains('air-talk') &&
+    !screen.classList.contains('cinematic') &&
+    !document.hidden
+  ) {
+    const dt = options.still ? 0 : Math.min(0.08, (now - prev) / 1000)
+    state.inspectTime += dt
+    world.draw(state, dt, options)
+  }
   if (mode === 'play') {
     const s = state
     const dt = Math.min(0.18, Math.max(0, (now - prev) * 0.001))
@@ -1537,20 +2345,23 @@ function loop(now) {
       dodge: edge.dodge,
       jump: edge.jump,
       jumpHeld: !!(held.jump || edge.jump),
+      pressedAttack: !!(edge.hit || edge.heavy || edge.special),
       lift: edge.lift,
       block: edge.block,
       reset: edge.reset,
     }
     edge = {}
     let left = dt
-    while (left > 0 && !s.result) {
+    while (left > 0 && !s.result && !s.encounter && !s.exited) {
       const part = Math.min(1 / 60, left)
       tick(s, part, k)
-      k.lift = k.action = k.dodge = k.jump = k.block = k.reset = false
+      k.pressedAttack = k.lift = k.action = k.dodge = k.jump = k.block = k.reset = false
       k.lane = undefined
       left -= part
     }
     events(s)
+    if (s.encounter && mode === 'play') showEncounter()
+    if (s.exited && mode === 'play') backFromTrip()
     if (mode !== 'play') {
       prev = now
       requestAnimationFrame(loop)
@@ -1564,7 +2375,7 @@ function loop(now) {
       flush()
       lastWrite = now
     }
-    if (s.result) {
+    if (s.result && mode === 'play') {
       settle(s)
       if (replaying && s.result === 'won') {
         const id = stageKey(s)
@@ -1576,7 +2387,8 @@ function loop(now) {
       } else flush()
       sound.fx(s.result === 'won' ? 'won' : 'miss')
       if (mode === 'play') {
-        if (s.complete && !side && options.scenes && reels[s.job.id]) showReel(s.job.id)
+        if (s.arena) boutResult(s)
+        else if (s.complete && !side && options.scenes && reels[s.job.id]) showReel(s.job.id)
         else results()
       }
     }
@@ -1586,26 +2398,43 @@ function loop(now) {
 }
 addEventListener('resize', onSize)
 addEventListener('pagehide', flush)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) cover?.pause()
+})
 el('city').addEventListener('webglcontextlost', (e) => {
   e.preventDefault()
   if (mode === 'play') pause()
   toast('Graphics paused · Reload to recover your checkpoint', 8000)
 })
-onSize()
-menu()
-if (location.hash === '#garage') garageView()
-if (location.hash === '#drive') command('drive')
-if (location.hash === '#philly' || location.hash === '#trail') {
-  roaming = location.hash === '#philly' ? 'metro' : 'trail'
-  launch()
-}
-if (['#crew', '#dillon', '#mac', '#sean'].includes(location.hash)) {
-  viewer()
-  if (location.hash !== '#crew') {
-    model.group = false
-    model.index = ['#dillon', '#mac', '#sean'].indexOf(location.hash)
-    model.close = true
+function openRoute() {
+  menu()
+  if (location.hash === '#fight') nightMenu(true)
+  if (location.hash === '#arena') {
+    tour = { round: 1, hero: save.hero }
+    boutLaunch('ladder', 1)
+  }
+  if (location.hash === '#world') changeZone('adventure')
+  if (location.hash === '#garage') garageView()
+  if (location.hash === '#drive') command('drive')
+  if (location.hash === '#philly' || location.hash === '#trail') {
+    roaming = location.hash === '#philly' ? 'metro' : 'trail'
+    launch()
+  }
+  if (['#crew', '#dillon-full', '#dillon', '#mac', '#sean'].includes(location.hash)) {
     viewer()
+    if (location.hash !== '#crew') {
+      model.group = false
+      model.index = location.hash === '#dillon-full' ? 0 : ['#dillon', '#mac', '#sean'].indexOf(location.hash)
+      model.close = location.hash !== '#dillon-full'
+      viewer()
+    }
   }
 }
+addEventListener('hashchange', () => {
+  if (mode === 'conflict') return
+  flush()
+  if (mode !== 'conflict') openRoute()
+})
+onSize()
+openRoute()
 requestAnimationFrame(loop)

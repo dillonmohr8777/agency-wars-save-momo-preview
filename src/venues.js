@@ -1,5 +1,6 @@
 import * as T from '../vendor/three.js'
 import { random } from './city.js'
+import { texture } from './surfaces.js'
 import { isBattle } from './game.js'
 import { bloomTexture } from './harbor.js'
 
@@ -21,7 +22,12 @@ const sets = {
   pier: ['Pier 04', '#63fcf8', '#ef9334', 'dock-gate gear-crate loading-dock'],
   tower: ['Cold Storage', '#3dbafa', '#60ffe7', 'relay-rack terminal-kiosk equipment-locker'],
   crane: ['The Gantry', '#feb640', '#50ddfb', 'gear-crate crowd-barrier dock-gate'],
-  home: ['Small Business Saturday', '#ffb64d', '#70e5d0', 'sponsor-booth planter bakery-counter crowd-barrier'],
+  home: [
+    'Small Business Saturday',
+    '#ffb64d',
+    '#70e5d0',
+    'sponsor-booth planter bakery-counter crowd-barrier',
+  ],
 }
 const chapters = [
   'bakery',
@@ -118,6 +124,44 @@ function prop(name, assets) {
   }
   return props.get(name).clone()
 }
+// The laminated arena surface carries scuffs, printed tick marks and stitching in
+// one texture. Close-up props can cast real shadows across the center graphic.
+function court(c, accent) {
+  const r = random(9814)
+  const mat = c.createRadialGradient(512, 438, 64, 512, 512, 680)
+  mat.addColorStop(0, '#466779')
+  mat.addColorStop(0.65, '#29495b')
+  mat.addColorStop(1, '#0e1e32')
+  c.fillStyle = mat
+  c.fillRect(0, 0, 1024, 1024)
+  for (let y = 0; y < 1024; y += 64) {
+    c.fillStyle = y % 128 ? '#accec707' : '#091b2b0d'
+    c.fillRect(0, y, 1024, 64)
+    c.fillStyle = '#0b212d5c'
+    c.fillRect(0, y, 1024, 1)
+    c.fillStyle = '#a4bfcb42'
+    c.fillRect(0, y + 1, 1024, 1)
+  }
+  c.save()
+  c.translate(512, 512)
+  c.fillStyle = accent
+  c.globalAlpha = 0.73
+  for (let i = 0; i < 120; i++) {
+    c.rotate(Math.PI / 60)
+    c.fillRect(-2, 395, i % 5 === 0 ? 5 : 2, i % 5 === 0 ? 21 : 8)
+  }
+  c.restore()
+  c.strokeStyle = '#c4e6ec20'
+  c.lineWidth = 1
+  for (let k = 0; k < 630; k++) {
+    const x = r() * 1024,
+      y = r() * 1024
+    c.beginPath()
+    c.moveTo(x, y)
+    c.lineTo(x + 5 + r() * 25, y + r() * 10 - 5)
+    c.stroke()
+  }
+}
 function marquee(title, sub, accent, large) {
   const cv = document.createElement('canvas')
   cv.width = 1024
@@ -125,6 +169,7 @@ function marquee(title, sub, accent, large) {
   const c = cv.getContext('2d')
   c.fillStyle = '#0c1c2c'
   c.fillRect(0, 0, cv.width, cv.height)
+  if (large) court(c, accent)
   c.strokeStyle = accent
   c.lineWidth = 10
   c.strokeRect(14, 14, 996, cv.height - 28)
@@ -139,13 +184,19 @@ function marquee(title, sub, accent, large) {
       c.stroke()
     }
     c.fillStyle = accent
-    c.font = '54px Label'
-    c.fillText('01    /    02    /    03', 512, 360)
-    c.font = '114px Title'
-    c.fillText(title.toUpperCase(), 512, 562, 576)
+    c.save()
+    c.shadowColor = '#0a213c'
+    c.shadowBlur = 4
+    c.shadowOffsetY = 2
+    c.font = '800 30px Label'
+    c.fillText('A G E N C Y    W A R S', 512, 392)
+    c.fillStyle = '#f1dfb6'
+    c.font = '104px Title'
+    c.fillText(title.toUpperCase(), 512, 553, 551)
+    c.restore()
     c.fillStyle = '#e7dabe'
     c.font = '42px Label'
-    c.fillText(sub.toUpperCase(), 512, 647, 480)
+    c.fillText(sub.toUpperCase(), 512, 624, 466)
   } else {
     c.fillStyle = accent
     c.font = '48px Label'
@@ -157,7 +208,7 @@ function marquee(title, sub, accent, large) {
   const map = new T.CanvasTexture(cv)
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 4
-  return new T.MeshBasicMaterial({ map, side: T.DoubleSide })
+  return large ? new T.MeshLambertMaterial({ map }) : new T.MeshBasicMaterial({ map, side: T.DoubleSide })
 }
 
 export class Venue {
@@ -187,6 +238,7 @@ export class Venue {
       m.position.set(x, y, z)
       m.rotation.y = yaw
       m.scale.setScalar(scale)
+      m.castShadow = m.receiveShadow = true
       r.add(m)
     }
     const sign = (title, sub, color, x, y, z, w, rot = 0, floor = false) => {
@@ -194,8 +246,10 @@ export class Venue {
       const m = new T.Mesh(wall, mat)
       m.position.set(x, y, z)
       m.scale.set(w, floor ? w : w * 0.25, 1)
-      if (floor) m.rotation.x = -Math.PI / 2
-      else m.rotation.y = rot
+      if (floor) {
+        m.rotation.x = -Math.PI / 2
+        m.receiveShadow = true
+      } else m.rotation.y = rot
       this.owned.push(mat)
       r.add(m)
       return m
@@ -257,7 +311,7 @@ export class Venue {
       }
       if (indoor || port || band) {
         const floor = sign(name, s.boss || 'Philadelphia', a, 0, 0.011, 0, 20.6, 0, true)
-        floor.material.color.setScalar(indoor ? 0.52 : 0.68)
+        floor.material.color.setScalar(indoor ? 0.94 : 0.84)
         slab(0, -0.115, 0, 27, 0.226, 27, '#24354a')
         for (const dir of [-1, 1]) {
           slab(10.42 * dir, 0.029, 0, 0.08, 0.03, 20.7, a, true)
@@ -267,11 +321,30 @@ export class Venue {
       if (barrier)
         for (let i = -5; i <= 5; i++) {
           const x = 1.92 * i
-          for (const z of [-10.65, 10.65]) slab(x, 0.145, z, 1.6, 0.12, 0.16, i % 2 ? b : '#233046', !!(i % 2))
-          for (const u of [-10.65, 10.65]) slab(u, 0.145, x, 0.16, 0.12, 1.6, i % 2 ? b : '#233046', !!(i % 2))
+          for (const z of [-10.65, 10.65])
+            slab(x, 0.145, z, 1.6, 0.12, 0.16, i % 2 ? b : '#233046', !!(i % 2))
+          for (const u of [-10.65, 10.65])
+            slab(u, 0.145, x, 0.16, 0.12, 1.6, i % 2 ? b : '#233046', !!(i % 2))
         }
       if (indoor) {
+        // Steel kickboards, perimeter lamps and ribbed panels on all three walls.
         // The south wall stays open for the player camera.
+        for (const d of [-1, 1]) {
+          slab(12.83 * d, 0.36, -5.9, 0.22, 0.72, 14.2, '#122b40')
+          slab(12.72 * d, 0.72, -5.9, 0.06, 0.051, 14.2, '#b6aa95')
+          for (let k = 0; k < 7; k++) {
+            const z = -2 * k - 0.91
+            slab(d * 12.91, 1.55, z, 0.12, 1.44, 1.46, '#13243d')
+            for (let h = 0; h < 6; h++) slab(d * 12.82, 1.03 + h * 0.19, z, 0.095, 0.062, 1.26, '#536573')
+            slab(d * 12.8, 2.38, z, 0.12, 0.081, 1.33, '#ffe2a1', true)
+          }
+        }
+        slab(0, 0.33, -12.13, 26.2, 0.66, 0.3, '#0e2638')
+        slab(0, 0.68, -11.99, 26.2, 0.07, 0.05, '#b6aa95')
+        for (let i = -6; i <= 6; i++) {
+          slab(2 * i, 1.34, -12.14, 1.5, 1.13, 0.16, '#1c2d45')
+          slab(2 * i, 1.99, -12.08, 1.34, 0.064, 0.13, '#f8dba9', true)
+        }
         slab(0, 4.56, -13, 30, 9.5, 0.52, '#152238')
         for (const d of [-1, 1]) {
           slab(d * 13.5, 4, -6, 0.55, 9.2, 15, '#1d3846')
@@ -288,11 +361,27 @@ export class Venue {
       }
       if (!indoor && !port) {
         slab(0, 2.36, -13.2, 12.7, 4.68, 0.76, '#083444')
-        for (let i = -5; i <= 5; i++) {
-          slab(i, 2.4, -12.79, 0.89, 3.4, 0.1, '#ffb65c', true)
-          slab(i, 2.56, -12.64, 0.93, 0.07, 0.08, '#312632')
-          for (let j = 0; j < 7; j++)
-            slab(i - 0.38 + j * 0.12, 1.33, -12.65, 0.096, 0.5 + randomize(), 0.1, '#945442')
+        // A pair of deep display bays behind the playable counter; crop the
+        // existing rowhouse art, keeping its cached texture across venue changes.
+        const tile = type === 'bakery' ? 0 : type === 'market' ? 1 : type === 'diner' ? 2 : 3
+        const geo = new T.PlaneGeometry(5.57, 3.36)
+        const uv = geo.attributes.uv
+        for (let k = 0; k < uv.count; k++)
+          uv.setXY(k, 0.25 * tile + 0.004 + uv.getX(k) * 0.242, 0.005 + uv.getY(k) * 0.31)
+        const backdrop = new T.MeshBasicMaterial({ map: texture('rowhomes') })
+        this.owned.push(geo, backdrop)
+        this.windowPaint = backdrop
+        for (const dir of [-1, 1]) {
+          const inset = new T.Mesh(geo, backdrop)
+          inset.position.set(dir * 2.86, 1.8, -12.78)
+          r.add(inset)
+          for (const offset of [-2.83, -0.95, 0.95, 2.83]) {
+            slab(dir * 2.86 + offset, 1.78, -12.63, 0.083, 3.5, 0.18, '#18313a')
+          }
+          slab(dir * 2.86, 0.22, -12.54, 5.72, 0.44, 0.41, '#1a3340')
+          slab(dir * 2.86, 2.64, -12.62, 5.68, 0.085, 0.19, '#192e3c')
+          slab(dir * 2.86, 2.82, -12.57, 5.68, 0.048, 0.12, '#ffc179', true)
+          for (const y of [0.17, 0.75]) slab(dir * 2.86, y, -10.98, 3.61, 0.062, 0.15, '#875434')
         }
         for (let j = 0; j < 30; j++) slab(j * 0.42 - 6, 3.36, -11.95, 0.42, 0.23, 2.3, j % 2 ? a : '#ffebce')
         for (let j = 0; j < 30; j++) slab(j * 0.42 - 6, 3.13, -10.87, 0.42, 0.38, 0.17, j % 2 ? a : '#ffebce')
@@ -331,7 +420,8 @@ export class Venue {
           for (let i = 0; i < 5; i++) {
             const x = dir * (6.33 + i * 0.79)
             slab(x, 2.8, -11.55, 0.72, 5.6, 0.7, '#162039')
-            for (let j = 0; j < 9; j++) slab(x, 0.38 + j * 0.58, -11.12, 0.56, 0.33, 0.065, j < 5 ? b : a, true)
+            for (let j = 0; j < 9; j++)
+              slab(x, 0.38 + j * 0.58, -11.12, 0.56, 0.33, 0.065, j < 5 ? b : a, true)
           }
           for (let j = 0; j < 3; j++) {
             const m = new T.Mesh(
@@ -379,6 +469,7 @@ export class Venue {
           mesh.setMatrixAt(ix, m)
           mesh.setColorAt(ix, c)
         })
+        mesh.castShadow = mesh.receiveShadow = !i
         r.add(mesh)
         this.batches.push(mesh)
       }
@@ -391,7 +482,7 @@ export class Venue {
     this.group.removeFromParent()
     this.batches.forEach((b) => b.dispose())
     for (const m of this.owned) {
-      if (m.map && m.map !== bloomTexture()) m.map.dispose()
+      if (m.map && m !== this.windowPaint && m.map !== bloomTexture()) m.map.dispose()
       m.dispose()
     }
   }
