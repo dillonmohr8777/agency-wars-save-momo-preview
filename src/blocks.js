@@ -1,7 +1,8 @@
 import * as T from '../vendor/three.js'
 import { hubs, pickups } from './frequency.js'
 import { marketMood } from './market.js'
-import { trees, time } from './surfaces.js'
+import { trees, time, sheet } from './surfaces.js'
+import { receiveCityLight } from './citylight.js'
 import { pavement, festival, streetFurniture } from './atmosphere.js'
 import { train, railway, bellTower, setClock } from './brickside-landmarks.js'
 import { S, block, random } from './city.js'
@@ -23,10 +24,13 @@ const ink = '#162238'
 let paint
 export async function loadBrick() {
   if (!paint)
-    paint = new T.TextureLoader().loadAsync('./assets/frontages.webp').catch((e) => {
-      paint = null
-      throw e
-    })
+    paint = new T.TextureLoader()
+      .loadAsync(sheet('frontages'))
+      .catch(() => new T.TextureLoader().loadAsync('./assets/frontages.webp'))
+      .catch((e) => {
+        paint = null
+        throw e
+      })
   return paint
 }
 const colors = new Map()
@@ -453,8 +457,8 @@ export class Blocks {
   constructor(parent) {
     this.parent = parent
     this.blocks = new Map()
-    this.solid = streetFurniture()
-    this.street = pavement()
+    this.solid = receiveCityLight(streetFurniture(), 'trim')
+    this.street = receiveCityLight(pavement(), 'street')
   }
   release(block) {
     this.parent.remove(block)
@@ -481,7 +485,7 @@ export class Blocks {
       J = streamCell(p.z, this.J)
     this.I = I
     this.J = J
-    this.facade ??= shopfrontMaterial(this.art)
+    this.facade ??= receiveCityLight(shopfrontMaterial(this.art), 'facade')
     finishRowhomes(this.facade)
     const radius = small ? 2 : 3
     if (Math.abs(J - 3) <= radius && Math.abs(p.z - 3 * S) < 185) {
