@@ -75,7 +75,7 @@ for config in ('acestep-v15-xl-turbo', 'acestep-v15-turbo'):
         from pathlib import Path
         ensure_main_model(Path(root) / 'checkpoints'); ensure_dit_model(config, Path(root) / 'checkpoints')
     except Exception as e: log('downloader', repr(e)[:200])
-    msg, ok = dit.initialize_service(project_root=root, config_path=config, device='cuda')
+    msg, ok = dit.initialize_service(project_root=root, config_path=config, device='cuda', offload_to_cpu=True)
     log(config, ok, str(msg)[:200])
     if ok: break
 assert ok

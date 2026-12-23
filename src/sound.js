@@ -1,5 +1,7 @@
 import { revs } from './fleet.js'
 import { districtOf, random } from './city.js'
+import { Score, cueFor } from './score.js'
+import { Voice } from './voice.js'
 
 // Original sixteen-step arrangements. The last three voices in each chord
 // move in close position so a change of harmony doesn't jump an octave.
@@ -145,6 +147,8 @@ export class Sound {
   loops = new Map()
   mutedState = false
   rng = random(888)
+  tape = new Score(this)
+  cast = new Voice(this)
   get muted() {
     return this.mutedState
   }
@@ -155,6 +159,7 @@ export class Sound {
     if (on) {
       this.quiet()
       this.release('fx')
+      this.tape.want(null)
     }
   }
   wake() {
@@ -184,6 +189,8 @@ export class Sound {
     this.master.connect(limiter).connect(c.destination)
     this.radio = c.createGain()
     this.radio.connect(this.master)
+    this.music = c.createGain()
+    this.music.connect(this.radio)
     // One shared, repeatable noise bed. Offset the channels to avoid mono
     // comb filtering. Filters below shape the same material into grit or air.
     this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate)
@@ -194,7 +201,7 @@ export class Sound {
     this.quiet()
     this.release('fx')
     this.ctx?.close?.().catch(() => {})
-    this.ctx = this.master = this.radio = this.noise = this.vox = null
+    this.ctx = this.master = this.radio = this.music = this.noise = this.vox = null
   }
   get active() {
     return !!this.master && !this.muted && !document.hidden
@@ -302,6 +309,22 @@ export class Sound {
     this.next = this.nextMotion = this.shiftAt = this.hitAt = 0
     this.nextStrike = this.nextFinish = this.nextParry = this.nextWind = this.cheerUntil = 0
     this.earX = this.earZ = this.earYaw = 0
+  }
+  // Dialogue sits on top of the music instead of fighting it.
+  hush(length) {
+    if (!this.music) return
+    const now = this.ctx.currentTime,
+      g = this.music.gain
+    g.cancelScheduledValues(now)
+    if (length) moving(g, 0.3, now, 0.07)
+    moving(g, 1, now + length, 0.3)
+  }
+  say(name, text, options) {
+    return this.cast.say(name, text, options)
+  }
+  // Menus and scenes ask for a cue by name. Play picks its own in update().
+  theme(id) {
+    return this.tape.want(id)
   }
   duck(depth, length) {
     const now = this.ctx.currentTime,
@@ -760,6 +783,7 @@ export class Sound {
   update(s, music, station = 0) {
     if (!this.active) {
       if (this.voices.size) this.quiet()
+      this.tape.want(null)
       return
     }
     const now = this.ctx.currentTime
@@ -770,6 +794,7 @@ export class Sound {
     const arena = !puzzle && s.arena
     // The timing puzzle owns the audio clock, even with Radio switched off.
     const id = !music || s.k === 'J' ? -1 : arena ? 3 : station === 1 || station === 2 ? station : 0
+    const recorded = this.tape.want(music ? cueFor(s, station, this.tape.turn) : null)
     if (id !== this.station) {
       this.release('radio')
       this.station = id
@@ -803,7 +828,7 @@ export class Sound {
       const zone = s.roam && !s.metro && !s.ridge ? districtOf(s.p) : s.zone || 0
       this.landscape(s, zone)
     }
-    if (id < 0) return
+    if (id < 0 || recorded) return
     const step = 15 / (mix ? mix.bpm : stations[id].bpm + (s.car ? 6 : s.ridge || s.night ? -5 : 0))
     // Schedule on the audio clock. Skip beats lost to a loading stall instead
     // of playing all the missed notes at once on the next animation frame.

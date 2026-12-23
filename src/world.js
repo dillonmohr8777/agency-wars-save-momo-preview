@@ -20,6 +20,7 @@ import { Harbor, twilight, motes, bloomTexture } from './harbor.js'
 import * as T from '../vendor/three.js'
 import { Blocks, makeLab, loadBrick } from './blocks.js'
 import { dir, isBattle, hurdles, cards } from './game.js'
+import { loadCityLight, cityLightTick } from './citylight.js'
 import { dist, angle, nearby, clamp, S, districtOf } from './city.js'
 
 const gold = 0xffbe28,
@@ -785,6 +786,10 @@ export class World {
       }
     }
     this.stage?.animate(options.still ? 0 : s.t)
+    if (this.town.visible) {
+      loadCityLight(this.small)
+      cityLightTick(dt, s.night)
+    }
     if (this.town.visible) this.blocks.update(p, s.night, this.small, s.roam ? districtOf(p) : s.zone, s)
     const [a, b] = dir(s.view + (s.orbit || 0))
     const haul = s.k === 'L' || [3, 4, 6].includes(s.save.model)
