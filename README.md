@@ -4,6 +4,15 @@
 
 Choose **Open World** to take back the airwaves, **Fight Night** for the championship, or **Start Story** for Momo’s original rescue. Your current browser keeps three local save slots. Open Options, then Save slots to export a backup or import it into an empty slot.
 
+## What’s new in 4.0
+
+- **Everybody talks.** 298 recorded lines cover the story, the open world and Fight Night, across 26 characters. Turn them off under Options, Voices.
+- **A real soundtrack.** 16 recorded cues follow what you’re doing, from the street and the tunnels to all three arenas. Music drops under dialogue.
+- **The city has real light.** 400 blocks are path traced for day and night. After dark, shop windows light the sidewalk.
+- **Sharper streets.** Full graphics on a desktop loads storefront, brick, road and sidewalk art at two times the size or more. Light graphics keeps the smaller files.
+
+Saves, links and controls from 3.0 still work.
+
 ## The Last Frequency
 
 [Start in Brickside](https://dillonmohr8777.github.io/agency-wars-save-momo-preview/#world). Walk up the right sidewalk to Iris outside Common Thread Print. Press E, tap the action prompt, or use LB. The street relay stands a few doors north. Turn all three pointers up. Each dial also drives its neighboring gears. A green light means that pointer is aligned.
@@ -76,6 +85,19 @@ Touch players use the stick at left and context buttons at right. Tap the minima
 | Jump and glide | Hold Space | Hold A |
 
 The Three.js renderer loads a neighborhood of 512 m cells around the player from compressed static files. The open map uses measured street and footprint geometry where available, sampled terrain, estimated widths and missing building heights, original facades, simulated traffic and a modeled City Hall. Shop fronts, small details and interiors are artistic interpretations. Story venues and races use their own compact layouts. Google Maps and Street View open only when the player chooses to compare a location. See [regional data and license credits](data/README.md).
+
+## How 4.0 was made
+
+Everything new was produced on a Google Colab L4 GPU with the scripts in [tools/gpu](tools/gpu), using open models and code.
+
+| Part | Made with | License | Checked by |
+| --- | --- | --- | --- |
+| Voices | Qwen3-TTS 1.7B, designed from written descriptions. No recording of a real person was used. | Apache 2.0 | Whisper large-v3-turbo reads every take back against the script |
+| Score | ACE-Step 1.5 XL Turbo | MIT | CLAP, tempo and silence measurements |
+| Light | NVIDIA Warp path tracer over the game’s own block builder | Apache 2.0 | Coverage test, matched on and off captures |
+| Textures | Real-ESRGAN x4plus, folded back into the originals | BSD 3-Clause | Size test |
+
+`node tools/voice-script.mjs` prints the current script. Change a line and its id changes, so `npm test` fails until the new line is recorded.
 
 ## Build
 

@@ -7,7 +7,7 @@ import { Impacts } from './impact.js'
 import { glider, fitGlider } from './trail-signals.js'
 import { Weather } from './weather.js'
 import { Fleet, Showroom, fleet, finishes, traffic, createVehicle } from './motor.js'
-import { lighting, sun, time, rain } from './surfaces.js'
+import { lighting, sun, time, rain, finish } from './surfaces.js'
 import { createMomo } from './momo.js'
 import { Philly, streetLife } from './philadelphia.js'
 import { Highlands, edgeLight } from './highlands.js'
@@ -20,6 +20,7 @@ import { Harbor, twilight, motes, bloomTexture } from './harbor.js'
 import * as T from '../vendor/three.js'
 import { Blocks, makeLab, loadBrick } from './blocks.js'
 import { dir, isBattle, hurdles, cards } from './game.js'
+import { loadCityLight, cityLightTick } from './citylight.js'
 import { dist, angle, nearby, clamp, S, districtOf } from './city.js'
 
 const gold = 0xffbe28,
@@ -230,6 +231,8 @@ export class World {
   }
   size(small) {
     this.small = small
+    // Fixed by the first scene. Sheets already on the GPU never swap mid-session.
+    if (!this.s) finish.fine = !small && this.gl.capabilities.maxTextureSize >= 8192
     const w = innerWidth,
       h = innerHeight
     this.camera.aspect = w / h
@@ -785,6 +788,10 @@ export class World {
       }
     }
     this.stage?.animate(options.still ? 0 : s.t)
+    if (this.town.visible) {
+      loadCityLight(this.small)
+      cityLightTick(dt, s.night)
+    }
     if (this.town.visible) this.blocks.update(p, s.night, this.small, s.roam ? districtOf(p) : s.zone, s)
     const [a, b] = dir(s.view + (s.orbit || 0))
     const haul = s.k === 'L' || [3, 4, 6].includes(s.save.model)

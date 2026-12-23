@@ -1,0 +1,151 @@
+{
+ "model": "ACE-Step 1.5 XL Turbo",
+ "judge": "laion/clap-htsat-unfused",
+ "briefs": 21,
+ "cues": {
+  "below": {
+   "clap": 0.559,
+   "rank": 7,
+   "silent": 0.014,
+   "tempo": 83.4,
+   "off": 0.008,
+   "bpm": 84,
+   "takes": 4
+  },
+  "brawl": {
+   "clap": 0.447,
+   "rank": 6,
+   "silent": 0.014,
+   "tempo": 143.6,
+   "off": 0.025,
+   "bpm": 140,
+   "takes": 4
+  },
+  "flight": {
+   "clap": 0.589,
+   "rank": 1,
+   "silent": 0.008,
+   "tempo": 99.4,
+   "off": 0.006,
+   "bpm": 100,
+   "takes": 4
+  },
+  "heist": {
+   "clap": 0.687,
+   "rank": 2,
+   "silent": 0.028,
+   "tempo": 103.4,
+   "off": 0.006,
+   "bpm": 104,
+   "takes": 4
+  },
+  "night-1": {
+   "clap": 0.558,
+   "rank": 1,
+   "silent": 0.003,
+   "tempo": 117.5,
+   "off": 0.005,
+   "bpm": 118,
+   "takes": 4
+  },
+  "night-2": {
+   "clap": 0.61,
+   "rank": 2,
+   "silent": 0.024,
+   "tempo": 123.0,
+   "off": 0.009,
+   "bpm": 122,
+   "takes": 4
+  },
+  "pier-1": {
+   "clap": 0.695,
+   "rank": 1,
+   "silent": 0.02,
+   "tempo": 152.0,
+   "off": 0.027,
+   "bpm": 74,
+   "takes": 4
+  },
+  "pier-2": {
+   "clap": 0.687,
+   "rank": 2,
+   "silent": 0.031,
+   "tempo": 161.5,
+   "off": 0.009,
+   "bpm": 80,
+   "takes": 4
+  },
+  "ring-1": {
+   "clap": 0.499,
+   "rank": 10,
+   "silent": 0.026,
+   "tempo": 112.3,
+   "off": 0.003,
+   "bpm": 112,
+   "takes": 4
+  },
+  "ring-2": {
+   "clap": 0.634,
+   "rank": 2,
+   "silent": 0.01,
+   "tempo": 129.2,
+   "off": 0.025,
+   "bpm": 126,
+   "takes": 4
+  },
+  "ring-3": {
+   "clap": 0.611,
+   "rank": 2,
+   "silent": 0.023,
+   "tempo": 129.2,
+   "off": 0.029,
+   "bpm": 133,
+   "takes": 4
+  },
+  "scene-warm": {
+   "clap": 0.566,
+   "rank": 3,
+   "silent": 0.031,
+   "tempo": 161.5,
+   "off": 0.039,
+   "bpm": 84,
+   "takes": 4
+  },
+  "title": {
+   "clap": 0.627,
+   "rank": 1,
+   "silent": 0.047,
+   "tempo": 95.7,
+   "off": 0.003,
+   "bpm": 96,
+   "takes": 4
+  },
+  "trail": {
+   "clap": 0.639,
+   "rank": 1,
+   "silent": 0.031,
+   "tempo": 86.1,
+   "off": 0.021,
+   "bpm": 88,
+   "takes": 4
+  },
+  "wmom-1": {
+   "clap": 0.716,
+   "rank": 1,
+   "silent": 0.018,
+   "tempo": 92.3,
+   "off": 0.018,
+   "bpm": 94,
+   "takes": 4
+  },
+  "wmom-2": {
+   "clap": 0.684,
+   "rank": 3,
+   "silent": 0.081,
+   "tempo": 99.4,
+   "off": 0.014,
+   "bpm": 98,
+   "takes": 4
+  }
+ }
+}

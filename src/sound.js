@@ -1,5 +1,8 @@
 import { revs } from './fleet.js'
 import { districtOf, random } from './city.js'
+import { Score, cueFor } from './score.js'
+import { Voice } from './voice.js'
+import { announcer } from './calls.js'
 
 // Original sixteen-step arrangements. The last three voices in each chord
 // move in close position so a change of harmony doesn't jump an octave.
@@ -102,6 +105,15 @@ const strikes = {
   Hurt: [121, 1020, 0.27, -0.13],
   KO: [94, 1830, 0.39, 0.17],
 }
+const [meteor, reversal, overdrive, broken, perfect, launch] = announcer.moves
+const calls = {
+  Meteor: meteor,
+  Counter: reversal,
+  Nova: overdrive,
+  Breaker: broken,
+  Parry: perfect,
+  Uppercut: launch,
+}
 const rings = [
   {
     bpm: 112,
@@ -145,6 +157,8 @@ export class Sound {
   loops = new Map()
   mutedState = false
   rng = random(888)
+  tape = new Score(this)
+  cast = new Voice(this)
   get muted() {
     return this.mutedState
   }
@@ -155,6 +169,7 @@ export class Sound {
     if (on) {
       this.quiet()
       this.release('fx')
+      this.tape.want(null)
     }
   }
   wake() {
@@ -170,6 +185,7 @@ export class Sound {
       }
     }
     if (['suspended', 'interrupted'].includes(this.ctx.state)) this.ctx.resume().catch(() => {})
+    if (!this.muted) this.tape.unlock()
   }
   setup() {
     const c = this.ctx
@@ -184,6 +200,8 @@ export class Sound {
     this.master.connect(limiter).connect(c.destination)
     this.radio = c.createGain()
     this.radio.connect(this.master)
+    this.music = c.createGain()
+    this.music.connect(this.radio)
     // One shared, repeatable noise bed. Offset the channels to avoid mono
     // comb filtering. Filters below shape the same material into grit or air.
     this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate)
@@ -194,7 +212,7 @@ export class Sound {
     this.quiet()
     this.release('fx')
     this.ctx?.close?.().catch(() => {})
-    this.ctx = this.master = this.radio = this.noise = this.vox = null
+    this.ctx = this.master = this.radio = this.music = this.noise = this.vox = null
   }
   get active() {
     return !!this.master && !this.muted && !document.hidden
@@ -292,6 +310,7 @@ export class Sound {
     for (const [id, v] of this.loops) if (v.bus === bus) this.loops.delete(id)
   }
   quiet() {
+    this.cast.stop()
     this.release('engine')
     this.release('combat')
     this.release('world')
@@ -302,6 +321,41 @@ export class Sound {
     this.next = this.nextMotion = this.shiftAt = this.hitAt = 0
     this.nextStrike = this.nextFinish = this.nextParry = this.nextWind = this.cheerUntil = 0
     this.earX = this.earZ = this.earYaw = 0
+  }
+  // Dialogue sits on top of the music instead of fighting it.
+  hush(length) {
+    if (!this.music) return
+    const now = this.ctx.currentTime,
+      g = this.music.gain
+    g.cancelScheduledValues(now)
+    if (length) moving(g, 0.3, now, 0.07)
+    moving(g, 1, now + length, 0.3)
+  }
+  say(name, text, options) {
+    return this.cast.say(name, text, options)
+  }
+  tell(lines) {
+    return this.cast.tell(lines)
+  }
+  // Big moments only, so the announcer never talks over a whole combo.
+  shout(line, wait = 0) {
+    const now = this.ctx?.currentTime ?? 0
+    if (!line || now < (this.nextShout || 0)) return
+    this.nextShout = now + wait
+    this.say('Announcer', line)
+  }
+  // Menus and scenes ask for a cue by name. Play picks its own in update().
+  theme(id) {
+    this.held = null
+    return this.tape.want(id, true)
+  }
+  // The tab went away. Remember the cue so the same screen can bring it back.
+  leave() {
+    this.held = this.tape.now
+    this.tape.want(null)
+  }
+  back() {
+    if (this.held) this.theme(this.held)
   }
   duck(depth, length) {
     const now = this.ctx.currentTime,
@@ -433,6 +487,7 @@ export class Sound {
     }
     // Resolve multi-target contacts as one strike. A finish can still break
     // through an ordinary hit, but never stack several drops in one frame.
+    if (this.ringKey?.endsWith('/fight')) this.shout(calls[move], 6)
     if (now < this.nextStrike && !final && move !== 'Parry') return
     if (final && now < this.nextFinish) return
     if (move === 'Parry' && now < this.nextParry) return
@@ -495,6 +550,27 @@ export class Sound {
   }
   ringCue(a, venue, now, music) {
     const over = a.phase === 'outro'
+    this.nextShout = 0
+    if (a.phase === 'intro')
+      this.shout(
+        a.mode === 'practice'
+          ? announcer.practice
+          : a.mode === 'survival'
+            ? announcer.wave
+            : announcer.rounds[(a.round - 1) % 6],
+        3.2,
+      )
+    else if (over)
+      this.shout(
+        a.won
+          ? a.mode === 'survival'
+            ? announcer.clear
+            : announcer.won
+          : a.timeOut
+            ? announcer.time
+            : announcer.lost,
+        3,
+      )
     if (a.phase === 'intro') {
       this.play('combat', now, 86, 0.6, 0.086, 'triangle', 46)
       this.play('combat', now, 210, 0.66, 0.078, 'noise', 1790, 0, 0.28)
@@ -507,7 +583,7 @@ export class Sound {
       this.play('combat', now + offset, bell, 0.82, 0.061, 'sine', bell * 0.992)
       this.play('combat', now + offset, bell * 2.58, 0.46, 0.028, 'sine', bell * 2.57, -0.18)
     }
-    if (over && music) {
+    if (over && music && !this.tape.now) {
       const root = rings[venue].roots[0]
       const cadence = a.won ? [0, 7, 12, 19, 24] : [12, 10, 7, 0]
       cadence.forEach((note, i) => {
@@ -760,6 +836,7 @@ export class Sound {
   update(s, music, station = 0) {
     if (!this.active) {
       if (this.voices.size) this.quiet()
+      this.tape.want(null)
       return
     }
     const now = this.ctx.currentTime
@@ -770,6 +847,7 @@ export class Sound {
     const arena = !puzzle && s.arena
     // The timing puzzle owns the audio clock, even with Radio switched off.
     const id = !music || s.k === 'J' ? -1 : arena ? 3 : station === 1 || station === 2 ? station : 0
+    const recorded = this.tape.want(music ? cueFor(s, station, this.tape.turn) : null)
     if (id !== this.station) {
       this.release('radio')
       this.station = id
@@ -803,7 +881,7 @@ export class Sound {
       const zone = s.roam && !s.metro && !s.ridge ? districtOf(s.p) : s.zone || 0
       this.landscape(s, zone)
     }
-    if (id < 0) return
+    if (id < 0 || recorded) return
     const step = 15 / (mix ? mix.bpm : stations[id].bpm + (s.car ? 6 : s.ridge || s.night ? -5 : 0))
     // Schedule on the audio clock. Skip beats lost to a loading stall instead
     // of playing all the missed notes at once on the next animation frame.

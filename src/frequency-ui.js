@@ -15,19 +15,31 @@ import { marketNames, marketNews, marketSummary, marketMood } from './market.js'
 import { relayInfo, relayHint } from './tuning.js'
 import { dist } from './city.js'
 
-const intro = [
+export const intro = [
   'I ran five hundred copies this morning. Every address came out blank. Then Momo found the ink, humming inside a radio down the block.',
   'Hear that whine under my voice? Crownline bought the silence between stations. Even our names have to rent a little space there now.',
   'I used to ride this route by smell. Fresh bread, printer’s ink, river mud. Now every door smells like new plastic. I need a courier I can trust.',
   'I drew that crown on a napkin. They put it on everything, right over the shop names. I saved one clean plate. I want my name off it.',
   'My dad laid the first cable under this river. Half the city came to his funeral. The other half kept the calls going. We’ve got one channel left.',
 ]
-const ready = [
+export const ready = [
   'Look at that. The ink’s back. But only one name fits on the masthead. Who do you want delivering the first edition?',
   'Momo pulled a list of every voice they cut from the air. Where should we send the master tape?',
   'You got through. I’ll ride at dawn. What goes in the panniers?',
   'That last billboard faces the whole waterfront. Momo can make it say anything. What do we put up there?',
   'Five transmitters. One channel. Momo’s been holding the switch down for an hour. Choose who gets the air before his arm falls off.',
+]
+export const missing = [
+  '',
+  'There’s a hole in my recording. Find one lost tape, fly a mail run, finish a tunnel or catch a signal up on Skyline Trail.',
+  'A shortcut won’t convince the riders. Craft an upgrade, open a shop, run a delivery or win back a block first.',
+  'I need proof the new signs are a forgery. Record a place in Philadelphia or clear a tunnel. Two safe blocks or three lost tapes will also do.',
+]
+export const waiting = (act) =>
+  'I heard your signal. Fix the line back in ' + neighborhoods[act] + ' and I’ll be ready.'
+export const archive = [
+  'Some voices are still out there. Find the five lost tapes to complete the archive.',
+  'Momo plays the five tapes together. A sixth voice, almost too quiet to hear, reads your name.',
 ]
 const replies = [
   ['Print the tenants’ names', 'Send an unsigned edition', 'Take the agency’s offer'],
@@ -36,7 +48,7 @@ const replies = [
   ['Every owner’s signature', 'A frequency and a time', 'A single gold crown'],
   ['Give each block a vote', 'Open a midnight station', 'Sign the city contract'],
 ]
-const effects = [
+export const effects = [
   [
     'The press runs in shifts. Neighbors bring their own paper.',
     'Free copies are turning up in collars and coat pockets.',
@@ -84,20 +96,23 @@ const next = (i) => (i === 4 ? 'Return to the city' : 'Find ' + names[i + 1] + '
 const signed = (n) => (n > 0 ? '+' + n : '' + n)
 const desk = () => action('market', 'Market & workshop', 'Trade · Craft')
 const goodsText = ['Materials +2 each', 'Copper +3 · Full charge', 'Cash +$165']
+// What this person says right now. The screen and the recording both read it from here.
+export function lineFor(s, d) {
+  const f = s.save.frequency
+  const active = f.act === d
+  if (active && f.power[d] && !proof(s.save, d)) return missing[d]
+  if (active) return canSign(s.save, d) ? ready[d] : intro[d]
+  return f.choices[d] >= 0 ? effects[d][f.choices[d]] : waiting(f.act)
+}
 export function conversation(s, q) {
   const f = s.save.frequency,
     d = q.d
   const sign = canSign(s.save, d),
     active = f.act === d
   const rumor = marketMood(s.save, d).line
-  let text = active
-    ? sign
-      ? ready[d]
-      : intro[d]
-    : f.choices[d] >= 0
-      ? effects[d][f.choices[d]]
-      : 'I heard your signal. Fix the line back in ' + neighborhoods[f.act] + ' and I’ll be ready.'
-  if (active && d > 0) text = '<small>' + effects[d - 1][f.choices[d - 1]] + '</small>' + text
+  let text = lineFor(s, d)
+  const need = active && f.power[d] && !proof(s.save, d)
+  if (active && d > 0 && !need) text = '<small>' + effects[d - 1][f.choices[d - 1]] + '</small>' + text
   const locked = d === 4 && sign && bands.some((_, i) => !hasBackers(f, i))
   const choices = sign
     ? replies[d]
@@ -117,14 +132,6 @@ export function conversation(s, q) {
             ? action('metro', 'Trace a public signal', 'Philadelphia', 'start') +
               action('below-3', 'Search the tunnels', 'Radio Underground')
             : ''
-  const need = active && f.power[d] && !proof(s.save, d)
-  if (need)
-    text = [
-      '',
-      'There’s a hole in my recording. Find one lost tape, fly a mail run, finish a tunnel or catch a signal up on Skyline Trail.',
-      'A shortcut won’t convince the riders. Craft an upgrade, open a shop, run a delivery or win back a block first.',
-      'I need proof the new signs are a forgery. Record a place in Philadelphia or clear a tunnel. Two safe blocks or three lost tapes will also do.',
-    ][d]
   return [
     active ? title(d) : marketNames[d],
     names[d],
@@ -172,11 +179,7 @@ export function report(s, d) {
       '<p>' +
         effects[4][i] +
         '</p>' +
-        tiny(
-          f.tapes.every(Boolean)
-            ? 'Momo plays the five tapes together. A sixth voice, almost too quiet to hear, reads your name.'
-            : 'Some voices are still out there. Find the five lost tapes to complete the archive.',
-        ) +
+        tiny(archive[Number(f.tapes.every(Boolean))]) +
         action('leave', 'Keep exploring', '', 'start') +
         action('log', 'City log', 'Reputation & skills'),
       'over air-ending ending-' + i,
@@ -235,9 +238,7 @@ export function tapePage(s, d) {
       tapeLines[d] +
       '</p>' +
       sub('Archive · +50 XP') +
-      (n === 5
-        ? '<p>The five tapes together play a sixth voice, almost too quiet to hear. It’s Momo, reading your name.</p>'
-        : action('tape', 'Track the next tape')) +
+      (n === 5 ? '<p>' + archive[1] + '</p>' : action('tape', 'Track the next tape')) +
       leave(),
     'over air-talk',
   ]

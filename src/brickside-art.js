@@ -1,6 +1,6 @@
 import * as T from '../vendor/three.js'
 import { random } from './city.js'
-import { sun, texture } from './surfaces.js'
+import { sun, texture, finish } from './surfaces.js'
 import { marketNames } from './market.js'
 
 // Every block uses the same atlas. Street names follow the fictional 17 by 17 grid,
@@ -165,16 +165,20 @@ function garden(c) {
 
 export function shopfrontMaterial(art) {
   const sheet = document.createElement('canvas')
-  sheet.width = sheet.height = dim
+  // The atlas is laid out on a 2048 grid and drawn at twice that when the sharp art is loaded.
+  const k = finish.fine ? 2 : 1
+  sheet.width = sheet.height = dim * k
   const c = sheet.getContext('2d')
+  c.scale(k, k)
+  c.imageSmoothingQuality = 'high'
   storefronts(c, art, false)
-  c.drawImage(sheet, 0, 0, dim, 736, 0, 736, dim, 736)
+  c.drawImage(sheet, 0, 0, dim * k, 736 * k, 0, 736, dim, 736)
   signs(c)
   garden(c)
   printworks(c)
   const map = new T.CanvasTexture(sheet)
   map.colorSpace = T.SRGBColorSpace
-  map.anisotropy = 4
+  map.anisotropy = finish.fine ? 8 : 4
   const mat = new T.MeshLambertMaterial({ map, vertexColors: true, alphaTest: 0.42 })
   mat.userData.rows = texture('rowhomes')
   mat.onBeforeCompile = (s) => {
