@@ -1216,13 +1216,7 @@ function boutResult(s) {
       line('Air hits', a.air) +
       line('Perfect parries', a.parries) +
       (a.won
-        ? '<p>' +
-          (victory
-            ? announcer.champion
-            : survive
-              ? announcer.rest
-              : fightTips[a.round]) +
-          '</p>'
+        ? '<p>' + (victory ? announcer.champion : survive ? announcer.rest : fightTips[a.round]) + '</p>'
         : '<p>' + fightTips[(a.round - 1) % fightTips.length] + '</p>') +
       (a.won && !victory
         ? primary('continuefight', survive ? 'Next wave' : 'Next round')
@@ -1893,10 +1887,7 @@ async function launch() {
     if (s.k === 'E') plus('Boost past the gray cars')
     if (s.assisted && !s.roam) toast('Lighter load')
     if (s.step === 0 && !side && !roaming && s.k !== 'J' && s.k !== 'P')
-      broadcast(
-        s.job.contact,
-        s.ridge ? trailhead : radio[s.job.id - 1],
-      )
+      broadcast(s.job.contact, s.ridge ? trailhead : radio[s.job.id - 1])
   } catch (error) {
     console.error(error)
     if (id === version)

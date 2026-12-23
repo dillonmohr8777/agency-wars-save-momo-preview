@@ -35,7 +35,8 @@ export const missing = [
   'A shortcut won’t convince the riders. Craft an upgrade, open a shop, run a delivery or win back a block first.',
   'I need proof the new signs are a forgery. Record a place in Philadelphia or clear a tunnel. Two safe blocks or three lost tapes will also do.',
 ]
-export const waiting = (act) => 'I heard your signal. Fix the line back in ' + neighborhoods[act] + ' and I’ll be ready.'
+export const waiting = (act) =>
+  'I heard your signal. Fix the line back in ' + neighborhoods[act] + ' and I’ll be ready.'
 export const archive = [
   'Some voices are still out there. Find the five lost tapes to complete the archive.',
   'Momo plays the five tapes together. A sixth voice, almost too quiet to hear, reads your name.',

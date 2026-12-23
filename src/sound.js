@@ -552,7 +552,13 @@ export class Sound {
       )
     else if (over)
       this.shout(
-        a.won ? (a.mode === 'survival' ? announcer.clear : announcer.won) : a.timeOut ? announcer.time : announcer.lost,
+        a.won
+          ? a.mode === 'survival'
+            ? announcer.clear
+            : announcer.won
+          : a.timeOut
+            ? announcer.time
+            : announcer.lost,
         3,
       )
     if (a.phase === 'intro') {

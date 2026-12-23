@@ -47,7 +47,9 @@ const tense = new Set([10, 11, 12, 28, 43])
 export function menuCue(mode, detail) {
   if (mode === 'film') return tense.has(detail) ? 'scene-tense' : 'scene-warm'
   if (mode === 'ending') return 'credits'
-  return ['title', 'fightmenu', 'fightcard', 'fightguide', 'journal', 'brief', 'jobs', 'showroom'].includes(mode)
+  return ['title', 'fightmenu', 'fightcard', 'fightguide', 'journal', 'brief', 'jobs', 'showroom'].includes(
+    mode,
+  )
     ? 'title'
     : null
 }

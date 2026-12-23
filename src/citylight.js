@@ -57,7 +57,15 @@ export function receiveCityLight(material, name) {
   const own = material.onBeforeCompile
   material.onBeforeCompile = (shader, gl) => {
     own?.call(material, shader, gl)
-    for (const key of ['openSky', 'dayBounce', 'nightGlow', 'lightFrame', 'lightScale', 'lightOn', 'afterDark'])
+    for (const key of [
+      'openSky',
+      'dayBounce',
+      'nightGlow',
+      'lightFrame',
+      'lightScale',
+      'lightOn',
+      'afterDark',
+    ])
       shader.uniforms[key] = uniforms[key]
     shader.vertexShader =
       'varying vec3 litPoint;varying vec3 litFacing;\n' +

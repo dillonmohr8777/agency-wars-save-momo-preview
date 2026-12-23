@@ -27,7 +27,8 @@ test('A separate listener heard the words on the page', () => {
     const take = heard.get(line.id)
     assert.ok(take, 'No listening report for: ' + line.text)
     assert.equal(take.text, line.text)
-    if (take.wer !== null) assert.ok(take.wer <= 0.34, take.wer + ' word error: ' + line.text + ' / ' + take.heard)
+    if (take.wer !== null)
+      assert.ok(take.wer <= 0.34, take.wer + ' word error: ' + line.text + ' / ' + take.heard)
     if (line.limit) assert.ok(take.seconds <= line.limit + 0.1, 'Runs past the cut: ' + line.text)
   }
   const spoken = lines.map((l) => heard.get(l.id).wer).filter((n) => n !== null)
