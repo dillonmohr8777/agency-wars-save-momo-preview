@@ -4,14 +4,14 @@
 const pairs = ['wmom', 'night', 'pier']
 const level = {
   title: 0.62,
-  credits: 0.8,
   'scene-warm': 0.4,
-  'scene-tense': 0.4,
   below: 0.62,
   heist: 0.56,
   trail: 0.6,
 }
-export const endings = ['commons', 'underground', 'syndicate']
+// The song each faction puts on the air once it holds the channel.
+export const endings = ['wmom-2', 'below', 'night-2']
+const stations = ['commons', 'underground', 'syndicate']
 export const cues = [
   'title',
   ...pairs.flatMap((p) => [p + '-1', p + '-2']),
@@ -24,9 +24,6 @@ export const cues = [
   'ring-2',
   'ring-3',
   'scene-warm',
-  'scene-tense',
-  ...endings,
-  'credits',
 ]
 // What the player should be hearing in this moment of play.
 export function cueFor(s, station = 0, turn = 0) {
@@ -39,14 +36,14 @@ export function cueFor(s, station = 0, turn = 0) {
   if (s.roamMode === 'fight' || (s.k && 'BHKY'.includes(s.k))) return 'brawl'
   const dial = pairs[station] || pairs[0]
   const won = s.frequency && s.save?.frequency?.ending
-  if (won && turn % 3 === 2 && endings.includes(won)) return won
+  if (won && turn % 3 === 2 && stations.includes(won)) return endings[stations.indexOf(won)]
   return dial + '-' + ((turn % 2) + 1)
 }
 // Menus, cutscenes and endings.
 const tense = new Set([10, 11, 12, 28, 43])
 export function menuCue(mode, detail) {
-  if (mode === 'film') return tense.has(detail) ? 'scene-tense' : 'scene-warm'
-  if (mode === 'ending') return 'credits'
+  if (mode === 'film') return tense.has(detail) ? 'below' : 'scene-warm'
+  if (mode === 'ending') return 'wmom-1'
   return ['title', 'fightmenu', 'fightcard', 'fightguide', 'journal', 'brief', 'jobs', 'showroom'].includes(
     mode,
   )

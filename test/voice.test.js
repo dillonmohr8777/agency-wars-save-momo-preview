@@ -68,11 +68,16 @@ test('Every mode has a recorded cue and every cue is on disk', () => {
     { ...base, roamMode: 'fight' },
     ...[0, 1, 2].map((venue) => ({ ...base, arena: { venue } })),
     ...'CBKHYFGDETRLMUP'.split('').map((k) => ({ ...base, k })),
-    ...endings.map((ending) => ({ ...base, frequency: true, save: { frequency: { ending } } })),
+    ...['commons', 'underground', 'syndicate'].map((ending) => ({
+      ...base,
+      frequency: true,
+      save: { frequency: { ending } },
+    })),
   ]
   for (const s of scenes)
     for (const station of [0, 1, 2])
       for (let turn = 0; turn < 6; turn++) assert.ok(known.has(cueFor(s, station, turn)), JSON.stringify(s))
   assert.equal(cueFor({ ...base, k: 'J' }), null, 'The rhythm puzzle keeps its own notes')
+  for (const cue of endings) assert.ok(known.has(cue))
   for (const mode of ['title', 'film', 'ending', 'brief']) assert.ok(known.has(menuCue(mode, 1)))
 })

@@ -7,7 +7,7 @@ Choose **Open World** to take back the airwaves, **Fight Night** for the champio
 ## What’s new in 4.0
 
 - **Everybody talks.** All 298 lines in the story, the open world and Fight Night have a voice, across 26 characters. Turn them off under Options, Voices.
-- **A real soundtrack.** 21 recorded cues follow what you’re doing, from the street and the tunnels to all three arenas and the end credits song. Music drops under dialogue.
+- **A real soundtrack.** 16 recorded cues follow what you’re doing, from the street and the tunnels to all three arenas. Music drops under dialogue.
 - **The city has real light.** 400 blocks are path traced for day and night. After dark, shop windows light the sidewalk.
 - **Sharper streets.** Full graphics on a desktop loads storefront, brick, road and sidewalk art at two times the size or more. Light graphics keeps the smaller files.
 
