@@ -36,6 +36,10 @@ export const missing = [
   'I need proof the new signs are a forgery. Record a place in Philadelphia or clear a tunnel. Two safe blocks or three lost tapes will also do.',
 ]
 export const waiting = (act) => 'I heard your signal. Fix the line back in ' + neighborhoods[act] + ' and I’ll be ready.'
+export const archive = [
+  'Some voices are still out there. Find the five lost tapes to complete the archive.',
+  'Momo plays the five tapes together. A sixth voice, almost too quiet to hear, reads your name.',
+]
 const replies = [
   ['Print the tenants’ names', 'Send an unsigned edition', 'Take the agency’s offer'],
   ['Return it to the speakers', 'Broadcast it tonight', 'Trade it for airtime'],
@@ -91,20 +95,23 @@ const next = (i) => (i === 4 ? 'Return to the city' : 'Find ' + names[i + 1] + '
 const signed = (n) => (n > 0 ? '+' + n : '' + n)
 const desk = () => action('market', 'Market & workshop', 'Trade · Craft')
 const goodsText = ['Materials +2 each', 'Copper +3 · Full charge', 'Cash +$165']
+// What this person says right now. The screen and the recording both read it from here.
+export function lineFor(s, d) {
+  const f = s.save.frequency
+  const active = f.act === d
+  if (active && f.power[d] && !proof(s.save, d)) return missing[d]
+  if (active) return canSign(s.save, d) ? ready[d] : intro[d]
+  return f.choices[d] >= 0 ? effects[d][f.choices[d]] : waiting(f.act)
+}
 export function conversation(s, q) {
   const f = s.save.frequency,
     d = q.d
   const sign = canSign(s.save, d),
     active = f.act === d
   const rumor = marketMood(s.save, d).line
-  let text = active
-    ? sign
-      ? ready[d]
-      : intro[d]
-    : f.choices[d] >= 0
-      ? effects[d][f.choices[d]]
-      : waiting(f.act)
-  if (active && d > 0) text = '<small>' + effects[d - 1][f.choices[d - 1]] + '</small>' + text
+  let text = lineFor(s, d)
+  const need = active && f.power[d] && !proof(s.save, d)
+  if (active && d > 0 && !need) text = '<small>' + effects[d - 1][f.choices[d - 1]] + '</small>' + text
   const locked = d === 4 && sign && bands.some((_, i) => !hasBackers(f, i))
   const choices = sign
     ? replies[d]
@@ -124,9 +131,6 @@ export function conversation(s, q) {
             ? action('metro', 'Trace a public signal', 'Philadelphia', 'start') +
               action('below-3', 'Search the tunnels', 'Radio Underground')
             : ''
-  const need = active && f.power[d] && !proof(s.save, d)
-  if (need)
-    text = missing[d]
   return [
     active ? title(d) : marketNames[d],
     names[d],
@@ -174,11 +178,7 @@ export function report(s, d) {
       '<p>' +
         effects[4][i] +
         '</p>' +
-        tiny(
-          f.tapes.every(Boolean)
-            ? 'Momo plays the five tapes together. A sixth voice, almost too quiet to hear, reads your name.'
-            : 'Some voices are still out there. Find the five lost tapes to complete the archive.',
-        ) +
+        tiny(archive[Number(f.tapes.every(Boolean))]) +
         action('leave', 'Keep exploring', '', 'start') +
         action('log', 'City log', 'Reputation & skills'),
       'over air-ending ending-' + i,

@@ -1,7 +1,7 @@
 import * as T from '../vendor/three.js'
 import { hubs, pickups } from './frequency.js'
 import { marketMood } from './market.js'
-import { trees, time } from './surfaces.js'
+import { trees, time, sheet } from './surfaces.js'
 import { receiveCityLight } from './citylight.js'
 import { pavement, festival, streetFurniture } from './atmosphere.js'
 import { train, railway, bellTower, setClock } from './brickside-landmarks.js'
@@ -24,7 +24,7 @@ const ink = '#162238'
 let paint
 export async function loadBrick() {
   if (!paint)
-    paint = new T.TextureLoader().loadAsync('./assets/frontages.webp').catch((e) => {
+    paint = new T.TextureLoader().loadAsync(sheet('frontages')).catch((e) => {
       paint = null
       throw e
     })

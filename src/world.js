@@ -7,7 +7,7 @@ import { Impacts } from './impact.js'
 import { glider, fitGlider } from './trail-signals.js'
 import { Weather } from './weather.js'
 import { Fleet, Showroom, fleet, finishes, traffic, createVehicle } from './motor.js'
-import { lighting, sun, time, rain } from './surfaces.js'
+import { lighting, sun, time, rain, finish } from './surfaces.js'
 import { createMomo } from './momo.js'
 import { Philly, streetLife } from './philadelphia.js'
 import { Highlands, edgeLight } from './highlands.js'
@@ -231,6 +231,8 @@ export class World {
   }
   size(small) {
     this.small = small
+    // Fixed by the first scene. Sheets already on the GPU never swap mid-session.
+    if (!this.s) finish.fine = !small && this.gl.capabilities.maxTextureSize >= 8192
     const w = innerWidth,
       h = innerHeight
     this.camera.aspect = w / h

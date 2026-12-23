@@ -1,6 +1,6 @@
 import { beginFight, recordDefault, rivals, rings, fightTips } from './brawl.js'
 import { shot, clearShot } from './cinema.js'
-import { runnerPanel, runnerAction } from './runners.js'
+import { runnerPanel, runnerAction, runnerLine } from './runners.js'
 import { startFlight, mailScore } from './windways.js'
 import {
   startFrequency,
@@ -14,6 +14,8 @@ import {
   arrive,
   chooseSide,
   canSign,
+  names,
+  tapeLines,
 } from './frequency.js'
 import {
   airMap,
@@ -24,6 +26,9 @@ import {
   transitPage,
   tapePage,
   tuningPage,
+  lineFor,
+  effects,
+  archive,
 } from './frequency-ui.js'
 import { marketPanel, marketAction, marketTarget, marketNames } from './market.js'
 import { startRelay } from './tuning.js'
@@ -55,6 +60,9 @@ import {
 } from './game.js'
 import { Input } from './input.js'
 import { Sound } from './sound.js'
+import { menuCue, endings } from './score.js'
+import { briefer } from './voice.js'
+import { announcer, homecoming, premise, trailhead } from './calls.js'
 import { hud, puzzle, el, resize, drawMap, clock, fmt, duration, jobID } from './hud.js'
 const screen = el('screen'),
   sound = new Sound()
@@ -129,6 +137,7 @@ addEventListener('storage', (e) => {
 const options = {
   music: true,
   scenes: true,
+  voices: true,
   autoNext: true,
   turnHelp: false,
   station: 0,
@@ -143,6 +152,7 @@ try {
   Object.assign(options, JSON.parse(read(saveSlotPrefix + '.options')) || {})
 } catch {}
 sound.muted = options.muted
+sound.cast.on = options.voices
 function flush() {
   if (replaying) return
   persistMain()
@@ -174,6 +184,7 @@ function broadcast(name, line) {
   box.firstElementChild.textContent = name
   box.lastElementChild.textContent = line
   box.hidden = false
+  sound.say(briefer(name), line, { radio: true })
   clearTimeout(radioDismiss)
   radioDismiss = setTimeout(() => (box.hidden = true), 4200)
 }
@@ -252,6 +263,12 @@ function render(id, content, cls = 'still', focus = 0) {
   el('hud').hidden = true
   el('activity').hidden = true
   select(focus, input.pad)
+  backing()
+}
+// Menus, scenes and endings have their own cues. In-game panels keep the street playing.
+function backing() {
+  if (mode === 'play' || ['air', 'map', 'results', 'boutresult', 'replayed', 'loading'].includes(mode)) return
+  sound.theme(options.music ? menuCue(mode, film?.id) : null)
 }
 function panel(id, tagline, title, content, cls = 'still', big = false, pos = 0) {
   render(
@@ -521,7 +538,8 @@ function filmFrame(dt) {
     film.line = at
     el('who').textContent = who
     el('words').textContent = words
-    sound.fx(who === 'Momo' ? 'gate' : 'select')
+    if (options.voices) sound.say(who, words)
+    else sound.fx(who === 'Momo' ? 'gate' : 'select')
   }
   el('leader').style.transform = 'scaleX(' + film.t / reelLength + ')'
   world.film.draw(world.gl, film.id, film.t, dt, options.still)
@@ -679,6 +697,7 @@ function settings(pos = 0) {
     wide(
       option('mute', 'Sound', on(!options.muted)) +
         option('music', 'Radio', on(options.music)) +
+        option('voices', 'Voices', on(options.voices)) +
         option('high', 'High camera', on(options.high)) +
         option('small', 'Graphics', options.small ? 'Light' : 'Full') +
         option('still', 'Camera shake', on(!options.still)) +
@@ -1000,6 +1019,7 @@ function brief() {
     options,
     true,
   )
+  if (step === 0) sound.say(briefer(job.contact), job.brief)
 }
 function ending() {
   panel(
@@ -1008,7 +1028,9 @@ function ending() {
     'Momo is home',
     '<p>' +
       story.at(-1).wrap +
-      '</p><p>The market is open. Rafi hands you the keys. From the passenger seat, two white eyes blink back at you.</p>' +
+      '</p><p>' +
+      homecoming +
+      '</p>' +
       line('Time in play', duration(save.time)) +
       line('Best combo', save.bestCombo + '×') +
       line('Blocks won', save.turf.length) +
@@ -1021,6 +1043,10 @@ function ending() {
       back('title', 'Title screen'),
     'over act act3',
   )
+  sound.tell([
+    ['Narrator', story.at(-1).wrap],
+    ['Narrator', homecoming],
+  ])
 }
 // Gameplay continues to use the same storage, conflict guard, bindings and renderer.
 let tour = null,
@@ -1192,9 +1218,9 @@ function boutResult(s) {
       (a.won
         ? '<p>' +
           (victory
-            ? 'Six rounds down. All three arenas are yours.'
+            ? announcer.champion
             : survive
-              ? 'Catch your breath. The next wave is on the way.'
+              ? announcer.rest
               : fightTips[a.round]) +
           '</p>'
         : '<p>' + fightTips[(a.round - 1) % fightTips.length] + '</p>') +
@@ -1206,6 +1232,14 @@ function boutResult(s) {
     'over air-book',
   )
   if (victory) shot(screen, 'champion', options)
+  sound.say(
+    'Announcer',
+    victory
+      ? announcer.champion
+      : a.won && survive
+        ? announcer.rest
+        : fightTips[a.won ? a.round : (a.round - 1) % fightTips.length],
+  )
 }
 
 let encounter = null,
@@ -1244,10 +1278,13 @@ function showEncounter() {
   if (q.kind === 'runner') {
     sound.fx('talk')
     airPanel(...runnerPanel(s, q))
+    const line = runnerLine(s, q)
+    if (line) sound.say(q.name, line)
   } else if (q.kind === 'shop') {
     f.met[d] = true
     sound.fx('talk')
     airPanel(...conversation(s, q))
+    sound.say(names[d], lineFor(s, d))
   } else if (q.kind === 'relay') tunePanel()
   else {
     if (!f.tapes[d]) {
@@ -1259,6 +1296,7 @@ function showEncounter() {
     }
     s.track = 'story'
     airPanel(...tapePage(s, d))
+    sound.say('Narrator', tapeLines[d])
   }
   flush()
 }
@@ -1394,6 +1432,11 @@ function showOutcome(d) {
   airPanel(...report(state, d))
   if (d === 4) shot(screen, save.frequency.ending, options)
   else shot(screen, ['civic', 'bridge', 'wheel', 'midnight'][d], options)
+  const side = save.frequency.choices[d]
+  const lines = [[d === 4 ? 'Narrator' : names[d], effects[d][side]]]
+  if (d === 4) lines.push(['Narrator', archive[Number(save.frequency.tapes.every(Boolean))]])
+  sound.tell(lines)
+  if (d === 4 && options.music) sound.theme(endings[side])
 }
 function changeZone(zone) {
   flush()
@@ -1653,6 +1696,7 @@ function results() {
   }
   if (s.complete && replaying) {
     replaying = null
+    setTimeout(() => sound.say('Narrator', s.job.wrap))
     return panel(
       'replayed',
       'Chapter replay',
@@ -1685,6 +1729,7 @@ function results() {
         back('title', 'Title screen'),
       'over',
     )
+    sound.say('Narrator', s.job.wrap)
   } else {
     const timed = options.autoNext && !options.still
     panel(
@@ -1737,8 +1782,8 @@ function beginTrip() {
   const video = shot(screen, 'bridge', options)
   if (!video) return
   const panel = screen.querySelector('.panel')
-  panel.querySelector('p').textContent =
-    'Crownline is erasing the shop names in Brickside. Help Momo put five neighborhood stations back on the air.'
+  panel.querySelector('p').textContent = premise
+  sound.say('Narrator', premise)
   panel.insertAdjacentHTML('beforeend', btn('skiparrival', 'Skip intro', 'back'))
   return new Promise((resolve) => {
     const fallback = setTimeout(() => finish(), 9500)
@@ -1850,7 +1895,7 @@ async function launch() {
     if (s.step === 0 && !side && !roaming && s.k !== 'J' && s.k !== 'P')
       broadcast(
         s.job.contact,
-        s.ridge ? 'Follow the ridge. Momo’s antenna is glowing just past the path.' : radio[s.job.id - 1],
+        s.ridge ? trailhead : radio[s.job.id - 1],
       )
   } catch (error) {
     console.error(error)
@@ -2144,6 +2189,7 @@ function command(id) {
       'mute',
       'lighter',
       'autoNext',
+      'voices',
       'dayMenu',
       'turnHelp',
       'station',
@@ -2158,6 +2204,8 @@ function command(id) {
       options[k] = k === 'station' ? (options.station + 1) % 3 : !options[k]
       if (k === 'turnHelp' && state) state.routeAssist = options.turnHelp
       sound.muted = options.muted
+      sound.cast.on = options.voices
+      if (action === 'voices') sound.cast.stop()
       store(saveSlotPrefix + '.options', JSON.stringify(options))
       if (action === 'small') onSize()
     }
@@ -2310,6 +2358,8 @@ function events(s) {
     else if (!contact || !['hurt', 'block'].includes(e.type)) sound.fx(e.type, e.text)
     if (!isPuzzle(s.k)) world.effect(e)
     if (e.text && ['momo', 'pickup', 'zap'].includes(e.type)) plus(e.text)
+    const said = typeof e.text === 'string' && e.text.split(' • ')
+    if (said && said.length === 2) sound.say(...said, { radio: true })
     if (
       e.text &&
       ['wave', 'gate', 'super', 'block', 'hurt'].includes(e.type) &&

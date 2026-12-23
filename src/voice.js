@@ -74,12 +74,24 @@ export class Voice {
     out.connect(gain).connect(this.sound.master)
     this.playing = { src, gain }
     this.sound.hush(buffer.duration)
-    src.onended = () => {
-      gain.disconnect()
-      if (this.playing?.src === src) this.playing = null
-    }
+    this.finished = new Promise((done) => {
+      src.onended = () => {
+        gain.disconnect()
+        if (this.playing?.src === src) this.playing = null
+        done()
+      }
+    })
     src.start()
     return true
+  }
+  // Several lines in a row. Anything else that speaks, or leaving the screen, ends the run.
+  async tell(lines) {
+    for (const [name, text] of lines) {
+      if (!(await this.say(name, text))) return
+      const turn = this.turn
+      await this.finished
+      if (turn !== this.turn) return
+    }
   }
   stop() {
     this.turn++

@@ -2,11 +2,11 @@
 // game's own tables. The recording job, the build and the coverage test all use it.
 import { story, gigs } from '../src/story.js'
 import { reels, radio } from '../src/reels.js'
-import { intro, ready, effects, missing, waiting } from '../src/frequency-ui.js'
+import { intro, ready, effects, missing, waiting, archive } from '../src/frequency-ui.js'
 import { names, tapeLines } from '../src/frequency.js'
 import { riders } from '../src/runners.js'
 import { routes } from '../src/windways.js'
-import { announcer, fightTips, homecoming, trailhead } from '../src/calls.js'
+import { announcer, fightTips, homecoming, premise, trailhead } from '../src/calls.js'
 import { lineId, roleOf, briefer } from '../src/voice.js'
 
 export function script() {
@@ -39,6 +39,8 @@ export function script() {
   })
   for (const line of effects[4]) add('finale', 'Narrator', line)
   for (const line of effects[4]) add('finale', names[4], line)
+  for (const line of archive) add('finale', 'Narrator', line)
+  add('arrival', 'Narrator', premise)
   for (const line of tapeLines) add('tape', 'Narrator', line)
   for (const r of riders) for (const line of [r.pitch, ...r.reply]) add('courier', r.name, line)
   for (const r of routes)

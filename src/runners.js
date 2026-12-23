@@ -256,6 +256,12 @@ export function runnerPanel(s, q) {
   return [bands[d] + '  /  Courier', r.name, content + leave, 'over air-talk']
 }
 
+// The courier's spoken line, or nothing while another job is running.
+export function runnerLine(s, q) {
+  if (s.errand) return null
+  const done = slot(s.save.frequency, q.d)
+  return done ? riders[q.d].reply[done - 1] : riders[q.d].pitch
+}
 export function nearRunner(s) {
   if (!s.runners || s.errand || s.mail || s.car || s.roamMode === 'fight' || s.p.y >= 1.9) return null
   let best = null,

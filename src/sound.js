@@ -2,6 +2,7 @@ import { revs } from './fleet.js'
 import { districtOf, random } from './city.js'
 import { Score, cueFor } from './score.js'
 import { Voice } from './voice.js'
+import { announcer } from './calls.js'
 
 // Original sixteen-step arrangements. The last three voices in each chord
 // move in close position so a change of harmony doesn't jump an octave.
@@ -103,6 +104,15 @@ const strikes = {
   Nova: [106, 3060, 0.42, 0.55],
   Hurt: [121, 1020, 0.27, -0.13],
   KO: [94, 1830, 0.39, 0.17],
+}
+const [meteor, reversal, overdrive, broken, perfect, launch] = announcer.moves
+const calls = {
+  Meteor: meteor,
+  Counter: reversal,
+  Nova: overdrive,
+  Breaker: broken,
+  Parry: perfect,
+  Uppercut: launch,
 }
 const rings = [
   {
@@ -299,6 +309,7 @@ export class Sound {
     for (const [id, v] of this.loops) if (v.bus === bus) this.loops.delete(id)
   }
   quiet() {
+    this.cast.stop()
     this.release('engine')
     this.release('combat')
     this.release('world')
@@ -321,6 +332,16 @@ export class Sound {
   }
   say(name, text, options) {
     return this.cast.say(name, text, options)
+  }
+  tell(lines) {
+    return this.cast.tell(lines)
+  }
+  // Big moments only, so the announcer never talks over a whole combo.
+  shout(line, wait = 0) {
+    const now = this.ctx?.currentTime ?? 0
+    if (!line || now < (this.nextShout || 0)) return
+    this.nextShout = now + wait
+    this.say('Announcer', line)
   }
   // Menus and scenes ask for a cue by name. Play picks its own in update().
   theme(id) {
@@ -456,6 +477,7 @@ export class Sound {
     }
     // Resolve multi-target contacts as one strike. A finish can still break
     // through an ordinary hit, but never stack several drops in one frame.
+    if (this.ringKey?.endsWith('/fight')) this.shout(calls[move], 6)
     if (now < this.nextStrike && !final && move !== 'Parry') return
     if (final && now < this.nextFinish) return
     if (move === 'Parry' && now < this.nextParry) return
@@ -518,6 +540,21 @@ export class Sound {
   }
   ringCue(a, venue, now, music) {
     const over = a.phase === 'outro'
+    this.nextShout = 0
+    if (a.phase === 'intro')
+      this.shout(
+        a.mode === 'practice'
+          ? announcer.practice
+          : a.mode === 'survival'
+            ? announcer.wave
+            : announcer.rounds[(a.round - 1) % 6],
+        3.2,
+      )
+    else if (over)
+      this.shout(
+        a.won ? (a.mode === 'survival' ? announcer.clear : announcer.won) : a.timeOut ? announcer.time : announcer.lost,
+        3,
+      )
     if (a.phase === 'intro') {
       this.play('combat', now, 86, 0.6, 0.086, 'triangle', 46)
       this.play('combat', now, 210, 0.66, 0.078, 'noise', 1790, 0, 0.28)
@@ -530,7 +567,7 @@ export class Sound {
       this.play('combat', now + offset, bell, 0.82, 0.061, 'sine', bell * 0.992)
       this.play('combat', now + offset, bell * 2.58, 0.46, 0.028, 'sine', bell * 2.57, -0.18)
     }
-    if (over && music) {
+    if (over && music && !this.tape.now) {
       const root = rings[venue].roots[0]
       const cadence = a.won ? [0, 7, 12, 19, 24] : [12, 10, 7, 0]
       cadence.forEach((note, i) => {

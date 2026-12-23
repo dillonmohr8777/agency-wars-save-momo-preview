@@ -2,12 +2,16 @@ import { mirror, mirrorProjection, wet } from './weather.js'
 import * as T from '../vendor/three.js'
 const bank = new Map()
 const images = new T.TextureLoader()
+// Full graphics on a desktop GPU uses the sharpened sheets. Light graphics keeps the originals.
+const sharpened = new Set(['frontages', 'rowhomes', 'road', 'sidewalk', 'lawn', 'masonry', 'grain', 'road-arm'])
+export const finish = { fine: false }
+export const sheet = (name) => './assets/' + name + (finish.fine && sharpened.has(name) ? '-hd' : '') + '.webp'
 function surface(name, color = true, panorama = false) {
-  const t = images.load('./assets/' + name + '.webp')
+  const t = images.load(sheet(name))
   if (color) t.colorSpace = T.SRGBColorSpace
   t.wrapS = T.RepeatWrapping
   if (!panorama) t.wrapT = T.RepeatWrapping
-  t.anisotropy = 4
+  t.anisotropy = finish.fine ? 8 : 4
   return t
 }
 export const texture = (name, color = true, panorama = false) => {

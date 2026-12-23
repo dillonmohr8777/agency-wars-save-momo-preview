@@ -1,0 +1,18 @@
+{
+ "first": -2,
+ "count": 20,
+ "blocks": 400,
+ "vertices": 5719276,
+ "triangles": 2859638,
+ "gpu": "NVIDIA L4",
+ "size": 4096,
+ "rays": 9594421248,
+ "seconds": 73.5,
+ "scale": {
+  "bounce": 0.5051,
+  "night": 0.4766
+ },
+ "origin": -164.0,
+ "extent": 1640.0,
+ "samples": 256
+}

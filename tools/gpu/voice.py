@@ -9,7 +9,10 @@ import numpy as np, soundfile as sf, torch, librosa
 
 OUT = '/content/voice'
 os.makedirs(OUT, exist_ok=True)
-lines = json.load(open('/content/lines.json'))
+# Pass a second file to record pickups after the main session. The cast stays the same.
+pickup = len(sys.argv) > 1
+lines = json.load(open(sys.argv[1] if pickup else '/content/lines.json'))
+prior = json.load(open(OUT + '/report.json'))['lines'] if pickup else []
 A = 'American accent. Clean studio recording, close microphone, natural conversational acting. '
 CAST = {
  'narrator': (90, 150, A + 'A warm, dry-witted male storyteller in his fifties with a low, textured voice. Unhurried, amused, like a late-night radio host.', 'The city wakes up slowly. Somebody is already making coffee, and somebody else is already making trouble.'),
@@ -159,12 +162,13 @@ for l in todo:
     if sec > l.get('limit', 99): tempo = min(1.22, sec / l['limit']); y = librosa.effects.time_stretch(y, rate=tempo); sec = len(y) / sr
     sf.write(f"{OUT}/{l['id']}.wav", y, sr)
     report[l['id']] = dict(l, wer=round(e, 3), heard=h, seconds=round(sec, 2), tempo=round(tempo, 2), take=len(takes[l['id']]))
-for i in report:
+for i in list(report):
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', f'{OUT}/{i}.wav', '-ac', '1', '-ar', '24000', '-c:a', 'aac', '-b:a', '48k', '-movflags', '+faststart', '-map_metadata', '-1', f'{OUT}/{i}.m4a'], check=True)
 sim = {}
 if embeds:
     k = list(embeds); M = np.stack([embeds[x] / np.linalg.norm(embeds[x]) for x in k]); C = M @ M.T
     sim = {k[i] + '/' + k[j]: round(float(C[i, j]), 3) for i in range(len(k)) for j in range(i)}
+for r in prior: report.setdefault(r['id'], r)
 w = [r['wer'] for r in report.values() if r['wer'] is not None]
 summary = dict(gpu=torch.cuda.get_device_name(), lines=len(report), mean_wer=round(float(np.mean(w)), 4), perfect=sum(x == 0 for x in w), over_12=[r for r in report.values() if (r['wer'] or 0) > .12],
                seconds=round(sum(r['seconds'] for r in report.values()), 1), closest=sorted(sim.items(), key=lambda t: -t[1])[:8], cast={r: dict(f0=round(best[r]['f0']), score=round(best[r]['score'], 2), how=CAST[r][2]) for r in roles})
