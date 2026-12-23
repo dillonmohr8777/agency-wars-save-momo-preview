@@ -4,7 +4,7 @@ import { S, EDGE, angle, clamp, districtOf, dist, nearby, streetMove } from './c
 import { bands, goods, grant, signal, standing } from './frequency.js'
 import { marketNames } from './market.js'
 
-const riders = [
+export const riders = [
   {
     name: 'Rook',
     color: '#ffc65d',

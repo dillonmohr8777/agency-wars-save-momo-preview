@@ -3,7 +3,7 @@
 import { S, angle, bearing, clamp, dist, nearby, streetMove } from './city.js'
 import { hubs } from './frequency.js'
 
-const routes = [
+export const routes = [
   {
     title: 'First edition',
     course: 'NWS',

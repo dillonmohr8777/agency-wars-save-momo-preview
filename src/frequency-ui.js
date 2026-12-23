@@ -15,20 +15,27 @@ import { marketNames, marketNews, marketSummary, marketMood } from './market.js'
 import { relayInfo, relayHint } from './tuning.js'
 import { dist } from './city.js'
 
-const intro = [
+export const intro = [
   'I ran five hundred copies this morning. Every address came out blank. Then Momo found the ink, humming inside a radio down the block.',
   'Hear that whine under my voice? Crownline bought the silence between stations. Even our names have to rent a little space there now.',
   'I used to ride this route by smell. Fresh bread, printer’s ink, river mud. Now every door smells like new plastic. I need a courier I can trust.',
   'I drew that crown on a napkin. They put it on everything, right over the shop names. I saved one clean plate. I want my name off it.',
   'My dad laid the first cable under this river. Half the city came to his funeral. The other half kept the calls going. We’ve got one channel left.',
 ]
-const ready = [
+export const ready = [
   'Look at that. The ink’s back. But only one name fits on the masthead. Who do you want delivering the first edition?',
   'Momo pulled a list of every voice they cut from the air. Where should we send the master tape?',
   'You got through. I’ll ride at dawn. What goes in the panniers?',
   'That last billboard faces the whole waterfront. Momo can make it say anything. What do we put up there?',
   'Five transmitters. One channel. Momo’s been holding the switch down for an hour. Choose who gets the air before his arm falls off.',
 ]
+export const missing = [
+  '',
+  'There’s a hole in my recording. Find one lost tape, fly a mail run, finish a tunnel or catch a signal up on Skyline Trail.',
+  'A shortcut won’t convince the riders. Craft an upgrade, open a shop, run a delivery or win back a block first.',
+  'I need proof the new signs are a forgery. Record a place in Philadelphia or clear a tunnel. Two safe blocks or three lost tapes will also do.',
+]
+export const waiting = (act) => 'I heard your signal. Fix the line back in ' + neighborhoods[act] + ' and I’ll be ready.'
 const replies = [
   ['Print the tenants’ names', 'Send an unsigned edition', 'Take the agency’s offer'],
   ['Return it to the speakers', 'Broadcast it tonight', 'Trade it for airtime'],
@@ -36,7 +43,7 @@ const replies = [
   ['Every owner’s signature', 'A frequency and a time', 'A single gold crown'],
   ['Give each block a vote', 'Open a midnight station', 'Sign the city contract'],
 ]
-const effects = [
+export const effects = [
   [
     'The press runs in shifts. Neighbors bring their own paper.',
     'Free copies are turning up in collars and coat pockets.',
@@ -96,7 +103,7 @@ export function conversation(s, q) {
       : intro[d]
     : f.choices[d] >= 0
       ? effects[d][f.choices[d]]
-      : 'I heard your signal. Fix the line back in ' + neighborhoods[f.act] + ' and I’ll be ready.'
+      : waiting(f.act)
   if (active && d > 0) text = '<small>' + effects[d - 1][f.choices[d - 1]] + '</small>' + text
   const locked = d === 4 && sign && bands.some((_, i) => !hasBackers(f, i))
   const choices = sign
@@ -119,12 +126,7 @@ export function conversation(s, q) {
             : ''
   const need = active && f.power[d] && !proof(s.save, d)
   if (need)
-    text = [
-      '',
-      'There’s a hole in my recording. Find one lost tape, fly a mail run, finish a tunnel or catch a signal up on Skyline Trail.',
-      'A shortcut won’t convince the riders. Craft an upgrade, open a shop, run a delivery or win back a block first.',
-      'I need proof the new signs are a forgery. Record a place in Philadelphia or clear a tunnel. Two safe blocks or three lost tapes will also do.',
-    ][d]
+    text = missing[d]
   return [
     active ? title(d) : marketNames[d],
     names[d],
