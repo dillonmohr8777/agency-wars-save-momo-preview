@@ -111,7 +111,8 @@ export function receiveCityLight(material, name) {
           spill*=smoothstep(.055,.2,spill.r)*1.55;
           float grit=dot(outgoingLight,vec3(.33));
           float stone=mix(.17,.42,step(.1,litPoint.y));
-          outgoingLight+=lightOn*spill*vec3(3.1,2.35,1.7)*(stone+grit*1.6);
+          outgoingLight=mix(outgoingLight,outgoingLight*vec3(1.02,.96,.7),lightOn*clamp(spill.r*3.2,0.,.8));
+          outgoingLight+=lightOn*spill*vec3(2.75,2.62,1.32)*(stone+grit*1.6);
           outgoingLight*=mix(1.,.66+.44*smoothstep(.05,.7,texture2D(openSky,spot).r),lightOn);
         }
         #include <opaque_fragment>`,
