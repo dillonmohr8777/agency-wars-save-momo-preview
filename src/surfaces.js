@@ -7,7 +7,14 @@ const sharpened = new Set(['frontages', 'rowhomes', 'road', 'sidewalk', 'lawn', 
 export const finish = { fine: false }
 export const sheet = (name) => './assets/' + name + (finish.fine && sharpened.has(name) ? '-hd' : '') + '.webp'
 function surface(name, color = true, panorama = false) {
-  const t = images.load(sheet(name))
+  const plain = './assets/' + name + '.webp'
+  const t = images.load(sheet(name), undefined, undefined, () => {
+    if (t.image?.src?.endsWith(plain.slice(1))) return
+    images.load(plain, (spare) => {
+      t.image = spare.image
+      t.needsUpdate = true
+    })
+  })
   if (color) t.colorSpace = T.SRGBColorSpace
   t.wrapS = T.RepeatWrapping
   if (!panorama) t.wrapT = T.RepeatWrapping

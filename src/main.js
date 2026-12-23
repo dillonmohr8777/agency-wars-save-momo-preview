@@ -1948,7 +1948,10 @@ async function chooseFounder(i, from) {
   return showing ? resume() : menu()
 }
 function command(id) {
-  if (navigator.userActivation?.hasBeenActive !== false) sound.wake()
+  if (navigator.userActivation?.hasBeenActive !== false) {
+    sound.wake()
+    backing()
+  }
   sound.fx('select')
   const [action, value] = id.split('-'),
     n = Number(value)
@@ -2215,6 +2218,7 @@ function command(id) {
 }
 function onPress(v, lane, pad = false) {
   sound.wake()
+  backing()
   if (mode === 'loading' && finishTrip && ['confirm', 'jump'].includes(v)) return finishTrip()
   if (mode === 'showroom') {
     if (v === 'left' || v === 'right') return command(v === 'left' ? 'vehicleprev' : 'vehiclenext')

@@ -24,10 +24,13 @@ const ink = '#162238'
 let paint
 export async function loadBrick() {
   if (!paint)
-    paint = new T.TextureLoader().loadAsync(sheet('frontages')).catch((e) => {
-      paint = null
-      throw e
-    })
+    paint = new T.TextureLoader()
+      .loadAsync(sheet('frontages'))
+      .catch(() => new T.TextureLoader().loadAsync('./assets/frontages.webp'))
+      .catch((e) => {
+        paint = null
+        throw e
+      })
   return paint
 }
 const colors = new Map()

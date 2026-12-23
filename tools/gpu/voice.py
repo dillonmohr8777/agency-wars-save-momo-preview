@@ -149,6 +149,7 @@ def record(batch, n):
             slow = max(0, sec - words / 1.75 - .7) + max(0, words / 4.6 - sec)
             late = max(0, sec - l.get('limit', 99))
             takes[l['id']].append((e * 5 + slow + late * 1.5, e, h, sec, y, sr))
+        torch.cuda.empty_cache()
         log('take', n, i + len(part), '/', len(batch))
 for n in range(3): record(todo, n + 1)
 for n in range(4, 9):
