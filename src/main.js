@@ -530,12 +530,17 @@ async function showReel(id, archive = false) {
 }
 function filmFrame(dt) {
   if (!film?.ready || document.hidden) return
-  film.t += dt
+  // A cut waits for the line to finish, up to two and a half seconds.
+  const cut = (film.line + 1) * 3.4
+  if (film.line >= 0 && film.t + dt >= cut && sound.cast.playing && (film.held = (film.held || 0) + dt) < 2.5)
+    film.t = cut - 0.001
+  else film.t += dt
   if (film.t >= reelLength) return finishReel()
   const [who, words] = lineAt(film.id, film.t)
   const at = Math.floor(film.t / 3.4)
   if (film.line !== at) {
     film.line = at
+    film.held = 0
     el('who').textContent = who
     el('words').textContent = words
     if (options.voices) sound.say(who, words)

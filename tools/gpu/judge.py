@@ -7,7 +7,7 @@ import glob
 import json
 import os
 import subprocess
-import tarfile
+import time
 
 import librosa
 import numpy as np
@@ -36,8 +36,24 @@ briefs = [CUES[k][3].split(', high quality')[0] for k in keys]
 with torch.no_grad():
     inp = proc(text=briefs, return_tensors='pt', padding=True, truncation=True).to('cuda')
     T = unit(tensor(model.get_text_features(**inp)), dim=-1)
-rows, first, top5 = {}, 0, 0
-for n, k in enumerate(keys):
+DONE = '/content/score/done'
+os.makedirs(DONE, exist_ok=True)
+
+
+def ready(k):
+    files = sorted(glob.glob(f'/content/score/raw/{k}/*.flac'))
+    return files if len(files) >= 4 and time.time() - os.path.getmtime(files[-1]) > 2 else None
+
+
+# Runs beside the composer and masters each cue the moment its four takes exist.
+waiting = [k for k in keys if not os.path.exists(f'{DONE}/{k}.json')]
+while waiting:
+    k = next((k for k in waiting if ready(k)), None)
+    if k is None:
+        time.sleep(3)
+        continue
+    waiting.remove(k)
+    n = keys.index(k)
     takes = []
     for f in sorted(glob.glob(f'/content/score/raw/{k}/*.flac')):
         y, sr = sf.read(f, always_2d=True)
@@ -60,16 +76,10 @@ for n, k in enumerate(keys):
         value = float(s[n]) + 0.5 * float(s[n] - np.median(s)) - 2 * quiet - (0.1 if off > 0.06 else 0)
         takes.append((value, float(s[n]), rank, quiet, t, off, f))
     b = max(takes)
-    first += b[2] == 1
-    top5 += b[2] <= 5
-    rows[k] = dict(clap=round(b[1], 3), rank=b[2], silent=round(b[3], 3), tempo=round(b[4], 1), off=round(b[5], 3), bpm=CUES[k][1], takes=len(takes))
-    print(k, rows[k], flush=True)
+    row = dict(clap=round(b[1], 3), rank=b[2], silent=round(b[3], 3), tempo=round(b[4], 1), off=round(b[5], 3), bpm=CUES[k][1], takes=len(takes))
     af = 'silenceremove=start_periods=1:start_threshold=-45dB,loudnorm=I=-17:TP=-1.5:LRA=9'
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', b[6], '-af', af, '-ar', '44100', '-ac', '2', '-c:a', 'aac', '-b:a', '112k',
                     '-movflags', '+faststart', '-map_metadata', '-1', f'/content/score/{k}.m4a'], check=True)
-json.dump(dict(cues=rows, own_brief_first=first, own_brief_top5=top5, of=len(keys)), open('/content/score/report.json', 'w'), indent=1)
-with tarfile.open('/content/score.tar', 'w') as t:
-    for f in sorted(os.listdir('/content/score')):
-        if f.endswith(('.m4a', '.json')):
-            t.add('/content/score/' + f, f)
-print('DONE judge first', first, 'top5', top5, 'of', len(keys), os.path.getsize('/content/score.tar'), flush=True)
+    json.dump(row, open(f'{DONE}/{k}.json', 'w'))
+    print(k, row, flush=True)
+print('DONE judge', flush=True)
