@@ -39,91 +39,130 @@ export function cueFor(s, station = 0, turn = 0) {
   if (won && turn % 3 === 2 && stations.includes(won)) return endings[stations.indexOf(won)]
   return dial + '-' + ((turn % 2) + 1)
 }
-// Menus, cutscenes and endings.
+// Menus, cutscenes and endings. `idle` means no game is waiting behind the menu.
 const tense = new Set([10, 11, 12, 28, 43])
-export function menuCue(mode, detail) {
+export function menuCue(mode, detail, idle = true) {
   if (mode === 'film') return tense.has(detail) ? 'below' : 'scene-warm'
   if (mode === 'ending') return 'wmom-1'
-  return ['title', 'fightmenu', 'fightcard', 'fightguide', 'journal', 'brief', 'jobs', 'showroom'].includes(
-    mode,
-  )
-    ? 'title'
-    : null
+  return idle || mode === 'brief' ? 'title' : null
 }
+
+// A few milliseconds of silence. Playing it inside a tap is what lets iPhones and Safari
+// start music later, from the game loop, on the same element.
+const silence =
+  'data:audio/wav;base64,' +
+  btoa(
+    'RIFF\x44\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\x20\0\0\0' +
+      '\x80'.repeat(32),
+  )
+const patience = 3
 
 export class Score {
   constructor(sound, root = './assets/score/') {
     this.sound = sound
     this.root = root
-    this.decks = new Map()
+    this.decks = []
     this.failed = new Set()
     this.turn = 0
     this.now = null
+    this.deck = null
   }
-  deck(id) {
-    if (this.decks.has(id)) return this.decks.get(id)
+  // Called from every tap and key press.
+  unlock() {
     const c = this.sound.ctx
-    const audio = new Audio()
-    audio.preload = 'auto'
-    audio.loop = !/-[12]$/.test(id) || id.startsWith('ring')
-    audio.src = this.root + id + '.m4a'
-    const gain = c.createGain()
-    gain.gain.value = 0
-    c.createMediaElementSource(audio).connect(gain)
-    gain.connect(this.sound.music)
-    const deck = { id, audio, gain }
-    audio.onerror = () => {
-      this.failed.add(id)
-      this.drop(id)
+    if (!c) return
+    while (this.decks.length < 2) {
+      const audio = new Audio()
+      audio.preload = 'auto'
+      const gain = c.createGain()
+      gain.gain.value = 0
+      c.createMediaElementSource(audio).connect(gain)
+      gain.connect(this.sound.music)
+      const deck = { audio, gain, id: null, asking: false, blocked: false, asked: 0, tried: -9 }
+      audio.onerror = () => {
+        if (!deck.id) return
+        this.failed.add(deck.id)
+        if (this.deck === deck) this.now = this.deck = null
+        deck.id = null
+      }
+      audio.onended = () => {
+        if (!deck.id) return
+        if (this.deck === deck) {
+          this.turn++
+          this.now = this.deck = null
+        }
+        deck.id = null
+      }
+      this.decks.push(deck)
     }
-    audio.onended = () => {
-      this.turn++
-      if (this.now === id) this.now = null
+    for (const deck of this.decks) {
+      if (deck.free) continue
+      deck.free = true
+      if (!deck.id) deck.audio.src = silence
+      deck.audio.play().catch(() => (deck.free = false))
     }
-    this.decks.set(id, deck)
-    return deck
+    if (this.deck?.blocked) this.start(this.deck)
   }
-  drop(id) {
-    const deck = this.decks.get(id)
-    if (!deck) return
-    this.decks.delete(id)
-    clearTimeout(deck.rest)
-    deck.audio.onerror = deck.audio.onended = null
-    deck.audio.pause()
-    deck.audio.removeAttribute('src')
-    deck.audio.load()
-    deck.gain.disconnect()
-    if (this.now === id) this.now = null
+  start(deck) {
+    const { id } = deck
+    deck.asking = true
+    deck.tried = this.sound.ctx.currentTime
+    deck.audio
+      .play()
+      .then(() => {
+        deck.blocked = false
+      })
+      .catch((e) => {
+        if (deck.id !== id || e.name === 'AbortError') return
+        // A blocked play waits for the next tap. Anything else hands the mode to the synth.
+        if (e.name === 'NotAllowedError') deck.blocked = true
+        else {
+          this.failed.add(id)
+          if (this.deck === deck) this.now = this.deck = null
+          deck.id = null
+        }
+      })
+      .finally(() => (deck.asking = false))
   }
-  // Returns true while the recording owns the music, so the synth stays out of the way.
-  want(id) {
-    if (!this.sound.ctx || !this.sound.active) id = null
-    if (id && this.failed.has(id)) id = null
-    if (id === this.now) return !!id
-    const at = this.sound.ctx?.currentTime ?? 0
-    const last = this.decks.get(this.now)
-    this.now = id
-    if (last) {
-      last.gain.gain.cancelScheduledValues(at)
-      last.gain.gain.setTargetAtTime(0, at, 0.22)
-      clearTimeout(last.rest)
-      last.rest = setTimeout(() => last.audio.pause(), 1200)
+  // True while the recording owns the music. The synth covers every other case.
+  want(id, loop = false) {
+    if (!this.sound.active || this.failed.has(id)) id = null
+    if (!this.sound.ctx) return false
+    if (id && !this.decks.length) this.unlock()
+    const at = this.sound.ctx.currentTime
+    if (id !== this.now) {
+      const last = this.deck
+      this.now = id
+      this.deck = null
+      if (last) {
+        last.gain.gain.cancelScheduledValues(at)
+        last.gain.gain.setTargetAtTime(0, at, 0.22)
+        clearTimeout(last.rest)
+        last.rest = setTimeout(() => this.deck !== last && last.audio.pause(), 1200)
+      }
+      if (id) {
+        // Coming back to a cue picks it up where it stopped.
+        const deck = this.decks.find((d) => d.id === id) || this.decks.find((d) => d !== last)
+        clearTimeout(deck.rest)
+        if (deck.id !== id) {
+          deck.audio.pause()
+          deck.id = id
+          deck.audio.src = this.root + id + '.m4a'
+        }
+        this.deck = deck
+        deck.asked = at
+        deck.blocked = false
+        deck.gain.gain.cancelScheduledValues(at)
+        deck.gain.gain.setTargetAtTime(level[id] ?? 0.7, at, last ? 0.35 : 0.12)
+        this.start(deck)
+      }
     }
-    if (!id) return false
-    const deck = this.deck(id)
-    clearTimeout(deck.rest)
-    if (deck.audio.ended) deck.audio.currentTime = 0
-    deck.gain.gain.cancelScheduledValues(at)
-    deck.gain.gain.setTargetAtTime(level[id] ?? 0.7, at, last ? 0.35 : 0.12)
-    deck.audio.play().catch((e) => {
-      // A blocked play waits for the next tap. Anything else falls back to the synth.
-      if (this.now === id) this.now = null
-      if (e.name !== 'NotAllowedError' && e.name !== 'AbortError') this.failed.add(id)
-    })
-    for (const key of this.decks.keys()) {
-      if (this.decks.size <= 4) break
-      if (key !== id && key !== last?.id) this.drop(key)
-    }
-    return true
+    const deck = this.deck
+    if (!deck) return false
+    deck.audio.loop = loop || !/^(wmom|night|pier)-/.test(id)
+    // A call, a headset or a media key can stop the element from outside.
+    if (deck.audio.paused && !deck.audio.ended && !deck.asking && at - deck.tried > 1.5) this.start(deck)
+    const playing = !deck.audio.paused && deck.audio.readyState > 2
+    return !deck.blocked && (playing || at - deck.asked < patience)
   }
 }

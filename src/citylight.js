@@ -20,9 +20,14 @@ const uniforms = {
   afterDark: { value: 0 },
 }
 export const cityLight = uniforms
-let request
+let request,
+  tries = 0,
+  nextTry = 0
 export function loadCityLight(small) {
-  request ??= (async () => {
+  // This runs every frame. After a failure, wait 30 seconds and give up after three.
+  if (request || tries > 2 || performance.now() < nextTry) return request
+  tries++
+  request = (async () => {
     const root = './assets/light/'
     const read = async (name) => {
       const response = await fetch(root + name + (small ? '-s' : '') + '.webp')
@@ -41,6 +46,7 @@ export function loadCityLight(small) {
     uniforms.nightGlow.value = night
     uniforms.ready = true
   })().catch(() => {
+    nextTry = performance.now() + 30000
     request = null
   })
   return request

@@ -238,9 +238,7 @@ export function tapePage(s, d) {
       tapeLines[d] +
       '</p>' +
       sub('Archive · +50 XP') +
-      (n === 5
-        ? '<p>The five tapes together play a sixth voice, almost too quiet to hear. It’s Momo, reading your name.</p>'
-        : action('tape', 'Track the next tape')) +
+      (n === 5 ? '<p>' + archive[1] + '</p>' : action('tape', 'Track the next tape')) +
       leave(),
     'over air-talk',
   ]

@@ -229,7 +229,9 @@ export function runnerPanel(s, q) {
   if (s.errand) {
     const obj = runnerObjective(s)
     content =
-      voice('You’re on ' + riders[s.errand.d].name + '’s route. Finish it first, or send the parcel back.') +
+      '<p>You’re on ' +
+      riders[s.errand.d].name +
+      '’s route. Finish it first, or send the parcel back.</p>' +
       sub(obj.task + ' · ' + obj.count) +
       button('cancel', 'End current run', 'No payout')
   } else if (done) {

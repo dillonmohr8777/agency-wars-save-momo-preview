@@ -163,8 +163,9 @@ export function startFlight(s, d, timed = true) {
   return s.save.frequency.mail?.[d] ? 'Replay · ' + route.title : route.launch
 }
 
-function say(s, text, type = 'gate') {
-  s.events.push({ type, text, x: s.p.x, z: s.p.z })
+// `said` is the part a person speaks, written "Name • line". The rest of the text is a caption.
+function say(s, text, type = 'gate', said = '') {
+  s.events.push({ type, text, x: s.p.x, z: s.p.z, ...(said && { said }) })
 }
 
 // A recovery cue follows an open street to an intersection, never a
@@ -242,7 +243,7 @@ function deliver(s, m) {
   s.nextField = 0
   s.roamTimer = Math.max(s.roamTimer || 0, 3)
   s.p.lift = 100
-  say(s, summary, 'super')
+  say(s, summary, 'super', route.reply)
 }
 
 // Called after normal movement, in the same fixed steps and with the same
@@ -337,6 +338,6 @@ export function mailTick(s, dt, k = {}) {
         : m.timed && m.time > m.par
           ? 'The post stays open. Bring it home.'
           : route.inAir[g.letter - 1]
-    say(s, line, 'pickup')
+    say(s, line, 'pickup', line === route.inAir[g.letter - 1] ? line : '')
   } else say(s, '', 'gate')
 }

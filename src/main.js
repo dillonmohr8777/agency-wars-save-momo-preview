@@ -268,7 +268,7 @@ function render(id, content, cls = 'still', focus = 0) {
 // Menus, scenes and endings have their own cues. In-game panels keep the street playing.
 function backing() {
   if (mode === 'play' || ['air', 'map', 'results', 'boutresult', 'replayed', 'loading'].includes(mode)) return
-  sound.theme(options.music ? menuCue(mode, film?.id) : null)
+  sound.theme(options.music ? menuCue(mode, film?.id, !state) : null)
 }
 function panel(id, tagline, title, content, cls = 'still', big = false, pos = 0) {
   render(
@@ -1295,7 +1295,7 @@ function showEncounter() {
     }
     s.track = 'story'
     airPanel(...tapePage(s, d))
-    sound.say('Narrator', tapeLines[d])
+    sound.tell([['Narrator', tapeLines[d]], ...(f.tapes.every(Boolean) ? [['Narrator', archive[1]]] : [])])
   }
   flush()
 }
@@ -1330,6 +1330,8 @@ function districtAction(id) {
     const msg = startFlight(s, d, command === 'fly')
     if (s.mail) finish()
     plus(msg)
+    const said = msg.split(' • ')
+    if (s.mail && said.length === 2) sound.say(...said, { radio: true })
     return
   }
   if (command === 'quitmail' && s.mail) {
@@ -1757,6 +1759,7 @@ function onSize() {
     world.draw(state, 0, options)
 }
 function resume() {
+  sound.cast.stop()
   clearShot(screen)
   if (state?.frequency) {
     state.inspect = null
@@ -1951,7 +1954,10 @@ function command(id) {
   sound.fx('select')
   const [action, value] = id.split('-'),
     n = Number(value)
-  if (action === 'skiparrival') return finishTrip?.()
+  if (action === 'skiparrival') {
+    sound.cast.stop()
+    return finishTrip?.()
+  }
   if (action === 'adopt') return adopt()
   if (action !== 'export' && !checkVersion()) return
   if (action === 'fight') return nightMenu(true)
@@ -2358,8 +2364,7 @@ function events(s) {
     else if (!contact || !['hurt', 'block'].includes(e.type)) sound.fx(e.type, e.text)
     if (!isPuzzle(s.k)) world.effect(e)
     if (e.text && ['momo', 'pickup', 'zap'].includes(e.type)) plus(e.text)
-    const said = typeof e.text === 'string' && e.text.split(' • ')
-    if (said && said.length === 2) sound.say(...said, { radio: true })
+    if (e.said) sound.say(...e.said.split(' • '), { radio: true })
     if (
       e.text &&
       ['wave', 'gate', 'super', 'block', 'hurt'].includes(e.type) &&
@@ -2471,7 +2476,10 @@ function loop(now) {
 addEventListener('resize', onSize)
 addEventListener('pagehide', flush)
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) cover?.pause()
+  if (document.hidden) {
+    cover?.pause()
+    sound.leave()
+  } else sound.back()
 })
 el('city').addEventListener('webglcontextlost', (e) => {
   e.preventDefault()

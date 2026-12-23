@@ -185,6 +185,7 @@ export class Sound {
       }
     }
     if (['suspended', 'interrupted'].includes(this.ctx.state)) this.ctx.resume().catch(() => {})
+    if (!this.muted) this.tape.unlock()
   }
   setup() {
     const c = this.ctx
@@ -345,7 +346,16 @@ export class Sound {
   }
   // Menus and scenes ask for a cue by name. Play picks its own in update().
   theme(id) {
-    return this.tape.want(id)
+    this.held = null
+    return this.tape.want(id, true)
+  }
+  // The tab went away. Remember the cue so the same screen can bring it back.
+  leave() {
+    this.held = this.tape.now
+    this.tape.want(null)
+  }
+  back() {
+    if (this.held) this.theme(this.held)
   }
   duck(depth, length) {
     const now = this.ctx.currentTime,
